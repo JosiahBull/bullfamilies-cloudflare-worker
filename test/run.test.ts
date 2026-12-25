@@ -112,9 +112,13 @@ test('pairing requires an explicit WebSocket upgrade from the timer origin', asy
     { Origin: host, Upgrade: 'http', 'Sec-WebSocket-Protocol': token },
   ]) {
     // Any attempt to reach the namespace would throw here.
-    const response = await worker.fetch(new Request(host + '/pair', { headers }), {
-      ROOMS: null!,
-    });
+    const response = await worker.fetch(
+      new Request(host + '/pair', { headers }),
+      {},
+      {
+        exports: { RunRoom: null! },
+      },
+    );
     assert.equal(response.status, 403);
   }
 });
