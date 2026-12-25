@@ -11,6 +11,10 @@ test('only the timer host serves the installable app', async () => {
   assert.match(await page.text(), /Start workout/);
   const manifest = await worker.fetch(new Request(host + '/app.webmanifest')).json();
   assert.equal(manifest.display, 'standalone');
+  // Keep the bare ID for iOS Now Playing (WebKit bug 267810, comments 3–4).
+  assert.equal(manifest.id, 'tempo-run-timer');
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
   for (const path of [
     '/',
     '/app.js',

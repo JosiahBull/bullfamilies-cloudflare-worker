@@ -1,7 +1,7 @@
 {
   "name": "Tempo Run Timer",
   "short_name": "Tempo",
-  "id": "/",
+  "id": "tempo-run-timer",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
