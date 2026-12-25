@@ -27,7 +27,7 @@
   let attempts = 0;
 
   async function reachable(signal: AbortSignal): Promise<boolean> {
-    const response = await fetch(target + '.well-known/oak-connected-v2', {
+    const response = await fetch(target + '.well-known/bullfamilies-connected-v2', {
       mode: 'cors',
       credentials: 'omit',
       cache: 'no-store',
