@@ -15,11 +15,11 @@ export interface Timeline {
   at: number | null;
   elapsed: number;
   revision: number;
-  bpm: number;
-  // Server time at which a pending pause or cadence change takes effect.
+  // Server time at which a pending pause takes effect.
   switchAt: number;
 }
 interface Room extends Timeline {
+  bpm?: number; // Shared cadence in rooms created before independent metronomes.
   week: number;
   devices: string[];
   expires: number;
@@ -63,16 +63,24 @@ export class RunRoom {
 
   private update(room: Room) {
     const sockets = this.sockets();
-    const { at, elapsed, revision, bpm = 180, switchAt = 0 } = room;
-    const data = JSON.stringify({
-      at,
-      elapsed,
-      revision,
-      bpm,
-      switchAt,
-      paired: sockets.length === 2,
-    });
-    for (const socket of sockets) socket.send(data);
+    const { at, elapsed, revision, switchAt = 0 } = room;
+    // Keep each cadence with its socket across hibernation. Older clients
+    // still use the echoed bpm to drive their own audio.
+    const cadence = (ws: Socket): number => ws.deserializeAttachment() ?? room.bpm ?? 180;
+    for (const socket of sockets) {
+      const partner = sockets.find((other) => other !== socket);
+      socket.send(
+        JSON.stringify({
+          at,
+          elapsed,
+          revision,
+          switchAt,
+          paired: !!partner,
+          bpm: cadence(socket),
+          partnerBpm: partner ? cadence(partner) : null,
+        }),
+      );
+    }
   }
 
   fetch(request: Request) {
@@ -94,7 +102,6 @@ export class RunRoom {
         at: null,
         elapsed: 0,
         revision: 0,
-        bpm: Number(cadence ?? 180),
         switchAt: 0,
       };
       storage.kv.put('room', room);
@@ -115,6 +122,7 @@ export class RunRoom {
     for (const old of this.ctx.getWebSockets(device!))
       old.close(4001, 'Reconnected elsewhere');
     this.ctx.acceptWebSocket(socket, [device!]);
+    socket.serializeAttachment(Number(cadence ?? room.bpm ?? 180));
     this.update(room);
     return response;
   }
@@ -138,11 +146,7 @@ export class RunRoom {
     // A cadence edit must not invalidate a concurrent pause or start.
     if (typeof data === 'string' && /^bpm:[0-9]{2,3}$/.test(data)) {
       const bpm = Number(data.slice(4));
-      if (bpm >= 60 && bpm <= 240 && bpm !== room.bpm) {
-        room.bpm = bpm;
-        if (room.at !== null) room.switchAt = now + 400;
-        storage.kv.put('room', room);
-      }
+      if (bpm >= 60 && bpm <= 240) socket.serializeAttachment(bpm);
       this.update(room);
       return;
     }

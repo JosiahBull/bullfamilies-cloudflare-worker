@@ -44,18 +44,20 @@ for offline solo use.
 
 ### Run together
 
-Choose the week and BPM on one phone and tap **Pair**. On the second phone,
+Choose the week on one phone and tap **Pair**. On the second phone,
 tap **Pair** → **Scan a QR code**, point at the first screen and tap **Join
 workout** to enable sound. Camera frames are decoded on the phone. You can
 also use your phone’s camera app to open the invitation.
 
 Once both phones say **Paired**, either runner can start the three-second
-countdown, pause, resume, reset or change the shared BPM. Tap **Paired** to
-unpair and restore your solo BPM.
+countdown, pause, resume or reset. Each phone remembers its own metronome
+speed. **In sync** means the BPM settings match. **Not in sync** means
+they differ. Both timers stay together either way. Tap **Paired** to see
+your partner’s BPM or unpair.
 
 Each phone estimates the Cloudflare room clock from recent low-latency
 round trips. The display uses that clock directly. Web Audio schedules the
-same beats and cues on each device, using the output timestamp when
+beats and cues against that same clock, using the output timestamp when
 available and correcting sustained drift. Network asymmetry and unreported
 headphone latency can still put the sounds slightly apart.
 
@@ -65,7 +67,7 @@ Locking the screen may suspend audio or remote controls until the app wakes.
 After closing or reloading the app, pair again.
 
 A Cloudflare Durable Object coordinates each pair over `/pair`. It holds
-two random device keys, the week, BPM and timing state for up to an hour.
+two random device keys, the week, each runner’s BPM and timing state for up to an hour.
 The QR code grants the second seat. Keep it private. Unpairing online
 ends the room early. Audio stays on each device.
 

@@ -28,7 +28,7 @@ let started = false;
 let playback: Playback | undefined;
 let displayTimer: number | undefined;
 let checkTimer: number | undefined;
-let soloBpm = 180;
+const metronomeStatus = document.querySelector<HTMLElement>('#metronome-status')!;
 let stopScan: (() => void) | undefined;
 const scanner = document.querySelector<HTMLButtonElement>('#scan')!;
 const video = document.querySelector('video')!;
@@ -252,20 +252,24 @@ for (const event of ['play', 'pause', 'ended', 'timeupdate', 'seeked'])
   audio.addEventListener(event, render);
 document.addEventListener('visibilitychange', render);
 
-function showBpm(value: number) {
-  bpm = Number.isFinite(value) ? Math.min(240, Math.max(60, Math.round(value))) : bpm;
-  input.value = String(bpm);
-  const offline = !!pair && !pair.connected;
-  input.disabled = offline;
-  slower.disabled = offline || bpm === 60;
-  faster.disabled = offline || bpm === 240;
+function showSync() {
+  const other = pair?.partnerBpm;
+  metronomeStatus.hidden = other == null;
+  const label = other == null ? '' : other === bpm ? 'In sync' : 'Not in sync';
+  if (metronomeStatus.textContent !== label) metronomeStatus.textContent = label;
+  metronomeStatus.classList.toggle('matched', other === bpm);
 }
 
 function adjust(value: number) {
-  showBpm(value);
-  if (pair) {
+  bpm = Number.isFinite(value) ? Math.min(240, Math.max(60, Math.round(value))) : bpm;
+  input.value = String(bpm);
+  slower.disabled = bpm === 60;
+  faster.disabled = bpm === 240;
+  if (pair && pair.bpm !== bpm) {
     pair.setBpm(bpm);
-    return;
+    showSync();
+    if (pair.running && playback?.context.state === 'running')
+      playback.sync(pair, voices, plan, true);
   }
   try {
     localStorage.setItem('bpm', input.value);
@@ -329,7 +333,7 @@ function enableSound() {
 
 function sync(changed: boolean) {
   if (!pair || !playback) return;
-  if (changed || document.activeElement !== input) showBpm(pair.bpm ?? bpm);
+  showSync();
   const status = pair.paired ? 'Paired' : pair.connected ? 'Waiting' : 'Linking';
   pairButton.querySelector('span')!.textContent = status;
   pairButton.setAttribute('aria-pressed', String(pair.paired));
@@ -342,7 +346,9 @@ function sync(changed: boolean) {
   }
   if (together) {
     instructions.textContent = pair.paired
-      ? 'Either phone can start, pause or change the shared BPM.'
+      ? 'Your partner is at ' +
+        pair.partnerBpm +
+        ' BPM. You share the timer and set your own BPM.'
       : 'Waiting for the other phone. Audio continues while you reconnect.';
     leave.textContent = 'Unpair';
     keep.hidden = false;
@@ -369,13 +375,12 @@ function unpair(reason?: string) {
   scanner.hidden = true;
   join.hidden = true;
   clearInterval(checkTimer);
-  const previous = pair;
   playback?.close();
   playback = undefined;
   const position = Math.max(0, pair?.position() ?? 0);
   pair?.close();
   pair = undefined;
-  if (previous) showBpm(soloBpm);
+  showSync();
   if (together || started) {
     started = position > 0;
     if (started) {
@@ -402,7 +407,6 @@ function unpair(reason?: string) {
 function openPair(room: string, mode: 'host' | 'join') {
   const session = new Pair();
   if (audio.src) selectWeek(plan);
-  soloBpm = bpm;
   pair = session;
   error.hidden = true;
   join.hidden = true;
@@ -451,7 +455,7 @@ function offerJoin(match: RegExpExecArray) {
     selected.week +
     ' for ' +
     selected.length / 60 +
-    ' minutes. Both phones will share the timer and BPM.';
+    ' minutes. Share the timer and keep your own BPM.';
   join.hidden = false;
   leave.textContent = 'Cancel';
   join.onclick = () => {
