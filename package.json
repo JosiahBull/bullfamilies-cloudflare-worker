@@ -10,9 +10,10 @@
   "scripts": {
     "build": "tsc && node scripts/render.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "check": "npm test && wrangler deploy --dry-run --outdir dist/upload",
+    "check": "npm test && wrangler versions upload --dry-run --outdir dist/upload",
     "dev": "npm run build && wrangler dev",
-    "deploy": "npm test && wrangler deploy",
+    "release": "node scripts/deploy.mjs",
+    "deploy": "npm run check && npm run release && npm run smoke",
     "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
