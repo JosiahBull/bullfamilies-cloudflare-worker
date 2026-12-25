@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Public connection page for the Oak family network",
+  "description": "Cloudflare Worker for the Tailscale connection page on bullfamilies.com",
   "engines": {
     "node": ">=24"
   },
