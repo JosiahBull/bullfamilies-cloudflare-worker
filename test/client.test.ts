@@ -5,7 +5,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 import { browser, host } from './browser.ts';
 
 const target = 'https://example-app.direct.bullfamilies.com/';
-const marker = 'oak-private-proxy-v2';
+const marker = 'bullfamilies-private-proxy-v2';
 
 test('repeated clicks share a deadline and a late response cannot redirect', async () => {
   const tab = browser();
@@ -63,6 +63,7 @@ test('only a verified response can open the app', async () => {
 
   for (const response of [
     new Response('other'),
+    new Response(marker + '\n'),
     new Response(marker, { status: 403 }),
     { redirected: true, status: 200, text: async () => marker },
   ]) {
