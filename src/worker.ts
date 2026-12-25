@@ -9,7 +9,7 @@ const headers = {
   'X-Oak-Page': 'connect',
   'Content-Security-Policy': [
     "default-src 'none'",
-    "script-src 'sha256-" + scriptHash + "'",
+    `script-src 'sha256-${scriptHash}'`,
     'connect-src https://*.direct.bullfamilies.com',
     "style-src 'unsafe-inline'",
     "base-uri 'none'",
@@ -24,6 +24,7 @@ export default {
     if (method === 'GET' || method === 'HEAD') {
       return new Response(method === 'GET' ? page : null, { status: 403, headers });
     }
+
     return new Response(null, {
       status: 405,
       headers: { ...headers, Allow: 'GET, HEAD' },
