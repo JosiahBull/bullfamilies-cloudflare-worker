@@ -1,4 +1,4 @@
-import { interval, length, rounds, track } from './timer.js';
+import { clock, interval, weeks, track } from './timer.js';
 
 // Supplied by the build so Start needs no network requests or async decoding.
 declare const cues: [string, string, string];
@@ -23,16 +23,26 @@ let bpm = 180;
 let loadedBpm = 0;
 let started = false;
 
+const picker = document.querySelector('details')!;
+const summary = picker.querySelector('summary')!;
+const options = document.querySelector('#weeks')!;
+const weekButtons: HTMLButtonElement[] = [];
 const arcs = document.querySelector('#arcs')!;
-for (let i = 0; i < rounds; i++) {
-  const arc = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  arc.setAttribute('cx', '180');
-  arc.setAttribute('cy', '180');
-  arc.setAttribute('r', '173');
-  arc.setAttribute('pathLength', '360');
-  arc.setAttribute('stroke-dasharray', '39 321');
-  arc.setAttribute('transform', `rotate(${3 + i * 45} 180 180)`);
-  arcs.append(arc);
+let plan: (typeof weeks)[number] = weeks[0];
+
+function drawRounds(rounds: number) {
+  arcs.replaceChildren();
+  const step = 360 / rounds;
+  for (let i = 0; i < rounds; i++) {
+    const arc = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    arc.setAttribute('cx', '180');
+    arc.setAttribute('cy', '180');
+    arc.setAttribute('r', '173');
+    arc.setAttribute('pathLength', '360');
+    if (rounds > 1) arc.setAttribute('stroke-dasharray', `${step - 6} ${360 - step + 6}`);
+    arc.setAttribute('transform', `rotate(${3 + i * step} 180 180)`);
+    arcs.append(arc);
+  }
 }
 for (let i = 0; i < 60; i++) {
   const tick = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -41,24 +51,86 @@ for (let i = 0; i < 60; i++) {
   document.querySelector('#ticks')!.append(tick);
 }
 
-function clock(seconds: number) {
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+function selectWeek(selected: typeof plan) {
+  plan = selected;
+  if (audio.src) {
+    const old = audio.src;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    URL.revokeObjectURL(old);
+    loadedBpm = 0;
+  }
+  started = false;
+  drawRounds(plan.rounds);
+  summary.querySelector('span')!.textContent = 'Week ' + plan.week;
+  document.querySelector('#effort')!.textContent = plan.walk ? '5/10 effort' : '≤5/10 effort';
+  for (const button of weekButtons) {
+    button.setAttribute('aria-pressed', String(button.value === String(plan.week)));
+  }
+  render();
 }
+
+for (const week of weeks) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.value = String(week.week);
+  const title = document.createElement('strong');
+  title.textContent = 'Week ' + week.week;
+  const total = document.createElement('span');
+  total.textContent = week.length / 60 + ' min';
+  const description = week.walk
+    ? clock(week.run) + ' run · ' + clock(week.walk) + ' walk'
+    : 'Continuous run';
+  button.append(title, description, total);
+  button.onclick = () => {
+    picker.open = false;
+    summary.focus();
+    if (week === plan) return;
+    selectWeek(week);
+    try {
+      localStorage.setItem('week', button.value);
+    } catch {
+      /* Storage is optional. */
+    }
+  };
+  options.append(button);
+  weekButtons.push(button);
+}
+document.addEventListener('click', (event) => {
+  if (!picker.contains(event.target as Node)) picker.open = false;
+});
+picker.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    picker.open = false;
+    summary.focus();
+  }
+});
+picker.addEventListener('focusout', (event) => {
+  if (event.relatedTarget instanceof Node && !picker.contains(event.relatedTarget))
+    picker.open = false;
+});
 
 function render() {
   const time = audio.currentTime;
-  const state = interval(time);
-  const finished = time >= length;
+  const state = interval(time, plan);
+  const finished = time >= plan.length;
   const playing = !audio.paused;
   const phase = document.querySelector('#phase')!;
   if (phase.textContent !== state.phase) phase.textContent = state.phase;
-  document.querySelector('#time')!.textContent = clock(state.remaining);
+  const countdown = document.querySelector('#time')!;
+  countdown.textContent = clock(state.remaining);
+  countdown.classList.toggle('long', state.remaining >= 600);
   document.querySelector('#next')!.textContent = finished
     ? state.next
-    : 'Next · ' + state.next;
-  document.querySelector('#round')!.textContent = `Round ${state.round} of ${rounds}`;
+    : plan.walk
+      ? 'Next · ' + state.next
+      : 'Slow down as needed';
+  document.querySelector('#round')!.textContent = plan.walk
+    ? `Round ${state.round} of ${plan.rounds}`
+    : 'Continuous';
   document.querySelector('#total')!.textContent =
-    clock(Math.max(0, Math.ceil(length - time))) + ' left';
+    clock(Math.max(0, Math.ceil(plan.length - time))) + ' left';
   for (const [i, arc] of Array.from(arcs.children).entries()) {
     arc.classList.toggle('active', i < state.round);
   }
@@ -71,6 +143,10 @@ function render() {
         : 'Start workout';
   document.querySelector('#symbol')!.setAttribute('d', playing && !finished ? pause : play);
   reset.hidden = !started || playing || finished;
+  const locked = started && !finished;
+  document.querySelector<HTMLElement>('#locked')!.hidden = !locked;
+  for (const button of weekButtons)
+    button.disabled = locked && button.value !== String(plan.week);
 }
 
 async function begin() {
@@ -79,7 +155,7 @@ async function begin() {
     if (loadedBpm !== bpm) {
       const position = audio.currentTime;
       const old = audio.src;
-      audio.src = URL.createObjectURL(track(bpm, voices));
+      audio.src = URL.createObjectURL(track(bpm, voices, plan));
       if (old) URL.revokeObjectURL(old);
       loadedBpm = bpm;
       if (position > 0) audio.currentTime = position;
@@ -96,7 +172,7 @@ async function begin() {
 }
 
 start.onclick = () => {
-  if (audio.currentTime >= length) audio.currentTime = 0;
+  if (audio.currentTime >= plan.length) audio.currentTime = 0;
   else if (!audio.paused) {
     audio.pause();
     return;
@@ -123,9 +199,11 @@ function adjust(value: number) {
   } catch {
     /* Private storage may be disabled. */
   }
-  if (!audio.paused && audio.currentTime < length && bpm !== loadedBpm) void begin();
+  if (!audio.paused && audio.currentTime < plan.length && bpm !== loadedBpm) void begin();
 }
 try {
+  const savedWeek = Number(localStorage.getItem('week'));
+  plan = weeks.find((w) => w.week === savedWeek) ?? weeks[0];
   adjust(Number(localStorage.getItem('bpm') || 180));
 } catch {
   /* Use the default. */
@@ -137,7 +215,7 @@ input.onchange = () => adjust(input.valueAsNumber);
 input.onkeydown = (event) => {
   if (event.key === 'Enter') input.blur();
 };
-render();
+selectWeek(plan);
 
 const install = document.querySelector<HTMLButtonElement>('#install')!;
 let prompt: (Event & { prompt(): Promise<void> }) | undefined;
