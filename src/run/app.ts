@@ -222,9 +222,11 @@ async function begin() {
 
 start.onclick = () => {
   if (pair) {
-    if (blocked) {
+    // Some browsers leave the context suspended until the start gesture.
+    // Unlock it and send play in the same tap, unless already in motion.
+    if (playback?.context.state !== 'running') {
       enableSound();
-      return;
+      if (pair.running) return;
     }
     pair.send(pair.running && pair.position() < plan.length ? 'pause' : 'play');
     return;
@@ -354,8 +356,9 @@ function sync(changed: boolean) {
   }
   if (pair.connected) {
     started = pair.running || pair.position() > 0;
-    blocked = playback.context.state !== 'running';
-    if (!blocked) playback.sync(pair, voices, plan, changed);
+    const ready = playback.context.state === 'running';
+    blocked = pair.running && !ready;
+    if (ready) playback.sync(pair, voices, plan, changed);
   }
   render();
 }

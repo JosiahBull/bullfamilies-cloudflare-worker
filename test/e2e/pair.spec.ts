@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // The local Worker rewrites the upstream host, including the WebSocket
-// Origin. Each runner has a separate browser context and audio element.
+// Origin. Each runner has a separate browser context and audio device.
 const url = 'http://127.0.0.1:8796/';
 // Observe the audio clock of the actual buffer being rendered, independently
 // of the displayed countdown. Ignore future and already stopped segments.
@@ -23,7 +23,19 @@ async function observeAudio(page: Page) {
     Object.defineProperty(window, 'playingAt', {
       get() {
         for (const [source, { at, offset, end }] of nodes) {
-          const now = source.context.currentTime;
+          // currentTime is the render head. The OS may have different amounts
+          // of audio queued on each virtual device. Compare output positions.
+          const context = source.context as AudioContext;
+          const stamp = context.getOutputTimestamp?.();
+          const wall = performance.now();
+          const now =
+            stamp?.contextTime &&
+            stamp.performanceTime &&
+            Math.abs(wall - stamp.performanceTime) < 500
+              ? stamp.contextTime + (wall - stamp.performanceTime) / 1000
+              : context.currentTime -
+                (context.outputLatency || 0) -
+                (context.baseLatency || 0);
           if (now >= at && now < end) return now - at + offset;
         }
         return null;
@@ -41,6 +53,7 @@ test('two runners share cadence and playback through start, pause, resume and re
 }) => {
   const partner = await browser.newPage({ viewport: { width: 375, height: 700 } });
   try {
+    for (const p of [page, partner]) p.on('pageerror', (e) => console.error(e.message));
     await Promise.all([observeAudio(page), observeAudio(partner)]);
     await page.goto(url);
     await page.locator('summary').click();
@@ -63,6 +76,7 @@ test('two runners share cadence and playback through start, pause, resume and re
     await partner.locator('#faster').click();
     await expect(page.locator('#bpm')).toHaveValue('180');
     await partner.locator('#start').click();
+    await expect(partner.locator('#start')).toHaveText('Pause');
     await expect(page.locator('#phase')).toHaveText('Get ready');
     const playingTogether = async (after: number) => {
       await expect
