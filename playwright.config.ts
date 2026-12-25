@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './test/e2e',
   forbidOnly: true,
-  workers: 2,
+  // The Linux runner has one virtual audio sink shared by all three engines.
+  workers: process.env.CI ? 1 : 2,
   testMatch: ['connect.spec.ts', 'run.spec.ts', 'pair.spec.ts'],
   projects: [
     { name: 'runtime', testMatch: 'runtime.spec.ts' },

@@ -388,7 +388,7 @@ function unpair(reason?: string) {
   render();
 }
 
-async function openPair(room: string, mode: 'host' | 'join') {
+function openPair(room: string, mode: 'host' | 'join') {
   const session = new Pair();
   pair = session;
   error.hidden = true;
@@ -398,12 +398,18 @@ async function openPair(room: string, mode: 'host' | 'join') {
   lead = 3;
   started = false;
   try {
-    // Use the local tap to authorize playback before the partner can start.
+    // Request playback from this tap, but don't block the QR on the decoder.
+    // The first room snapshot also pauses this silent pre-roll. If playback
+    // needs another gesture, begin() offers Enable audio at the shared time.
     loadTrack();
-    await audio.play();
-    if (session !== pair) return;
-    audio.pause();
-    audio.currentTime = lead;
+    void audio
+      .play()
+      .then(() => {
+        if (session === pair && !session.running) audio.pause();
+      })
+      .catch(() => {
+        /* A fast snapshot can abort the pre-roll. */
+      });
     session.connect(room, plan.week, mode, sync, unpair);
   } catch {
     if (session === pair) unpair('Could not prepare audio. Try pairing again.');
@@ -414,7 +420,7 @@ pairButton.onclick = () => {
     const room = crypto.randomUUID();
     drawInvite(invite, room, plan.week);
     leave.textContent = 'Cancel';
-    void openPair(room, 'host');
+    openPair(room, 'host');
   }
   pairing.showModal();
 };
@@ -442,7 +448,7 @@ if (invitation) {
   join.hidden = false;
   join.onclick = () => {
     selectWeek(selected);
-    void openPair(invitation[1]!, 'join');
+    openPair(invitation[1]!, 'join');
   };
   pairing.showModal();
 }
