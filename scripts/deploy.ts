@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const workerName = 'bullfamilies-cloudflare-worker';
 const commit =
   process.env.GITHUB_SHA ??
   execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -16,7 +17,7 @@ function uploadedVersion(path: string): string {
 
   for (const line of lines) {
     const record = JSON.parse(line);
-    if (record.type !== 'version-upload' || record.worker_name !== 'oak-connect') continue;
+    if (record.type !== 'version-upload' || record.worker_name !== workerName) continue;
 
     const id = record.version_id;
     if (typeof id === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
@@ -24,7 +25,7 @@ function uploadedVersion(path: string): string {
     }
   }
 
-  throw new Error('Missing Oak Connect version ID');
+  throw new Error(`Missing version ID for ${workerName}`);
 }
 
 // The versions commands leave the existing routes and preview settings in place.
@@ -32,7 +33,7 @@ function wrangler(...args: string[]): void {
   execFileSync('wrangler', ['versions', ...args], { stdio: 'inherit' });
 }
 
-const directory = mkdtempSync(join(tmpdir(), 'oak-connect-'));
+const directory = mkdtempSync(join(tmpdir(), `${workerName}-`));
 
 try {
   const output = join(directory, 'release.jsonl');
