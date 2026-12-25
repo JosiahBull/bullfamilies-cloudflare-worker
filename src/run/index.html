@@ -34,6 +34,13 @@
             <p id="locked" hidden>Reset or finish this workout to switch weeks.</p>
           </div>
         </details>
+        <button id="pair" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="3" />
+            <path d="M2 20v-1a6 6 0 0 1 12 0v1m1-15a3 3 0 0 1 0 6m2 3q5 1 5 6" />
+          </svg>
+          <span>Pair</span>
+        </button>
         <button id="install" aria-label="Install">
           <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
           ><span>Install</span>
@@ -122,7 +129,17 @@
       <div role="alert" hidden></div>
       <audio></audio>
     </main>
-    <dialog aria-labelledby="help">
+    <dialog id="pairing" aria-labelledby="pair-title">
+      <h2 id="pair-title">Run together</h2>
+      <p id="instructions" role="status"></p>
+      <a id="invite" aria-label="Pairing link" hidden
+        ><canvas aria-label="Pairing QR code"></canvas
+      ></a>
+      <button id="join" hidden>Join workout</button>
+      <button id="keep" hidden>Keep paired</button>
+      <button id="leave">Cancel</button>
+    </dialog>
+    <dialog id="installation" aria-labelledby="help">
       <h2 id="help">Add to Home Screen</h2>
       <p>On iPhone, open Tempo in Safari, tap Share, then choose <b>Add to Home Screen</b>.</p>
       <p>

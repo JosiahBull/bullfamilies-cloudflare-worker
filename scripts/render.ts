@@ -74,7 +74,19 @@ const cues = ['run', 'walk', 'done'].map((name) => {
     throw new Error('Expected mono PCM16 at 16 kHz');
   return wav.subarray(44).toString('base64');
 });
-timer['/timer.js'] = ['text/javascript', readFileSync('dist/run/timer.js', 'utf8')];
+for (const name of ['timer', 'pair']) {
+  timer['/' + name + '.js'] = [
+    'text/javascript',
+    readFileSync('dist/run/' + name + '.js', 'utf8'),
+  ];
+}
+timer['/qr.js'] = [
+  'text/javascript',
+  '/*' +
+    readFileSync('node_modules/uqr/LICENSE', 'utf8') +
+    '*/\n' +
+    readFileSync(new URL(import.meta.resolve('uqr')), 'utf8'),
+];
 timer['/app.js'] = [
   'text/javascript',
   'const cues = ' + JSON.stringify(cues) + ';\n' + readFileSync('dist/run/app.js', 'utf8'),

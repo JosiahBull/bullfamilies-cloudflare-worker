@@ -99,3 +99,22 @@ test('the media contains every beat, silent walks and all transition cues', asyn
       assert.deepEqual(data.subarray(rate * plan.length), done);
     }
 });
+
+test('pairing requires an explicit WebSocket upgrade from the timer origin', async () => {
+  const token = 'tempo.' + crypto.randomUUID() + '.' + crypto.randomUUID() + '.5.host';
+  for (const headers of [
+    { Origin: host, Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'bad' },
+    {
+      Origin: 'https://other.bullfamilies.com',
+      Upgrade: 'websocket',
+      'Sec-WebSocket-Protocol': token,
+    },
+    { Origin: host, Upgrade: 'http', 'Sec-WebSocket-Protocol': token },
+  ]) {
+    // Any attempt to reach the namespace would throw here.
+    const response = await worker.fetch(new Request(host + '/pair', { headers }), {
+      ROOMS: null!,
+    });
+    assert.equal(response.status, 403);
+  }
+});

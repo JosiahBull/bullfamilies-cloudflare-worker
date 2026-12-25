@@ -43,6 +43,7 @@ export function track(
   bpm: number,
   [start, walk, done]: [Int16Array, Int16Array, Int16Array],
   plan: Workout,
+  lead = 0,
 ) {
   // Every run is a whole number of minutes at an integer cadence.
   // Reuse one minute of clicks even for the 20-minute continuous run.
@@ -62,7 +63,9 @@ export function track(
   if (plan.walk) rest.set(walk);
   const section = new Blob([samples, ...Array(plan.run / 60 - 1).fill(minute), rest]);
   // RIFF PCM, 16-bit mono.
-  const dataBytes = section.size * plan.rounds + done.byteLength;
+  // A silent count-in lets a tap on either phone unlock the same media element.
+  const silence = new Int16Array(lead * rate);
+  const dataBytes = silence.byteLength + section.size * plan.rounds + done.byteLength;
   const header = new DataView(new ArrayBuffer(44));
   header.setUint32(0, 0x52494646); // RIFF
   header.setUint32(4, dataBytes + 36, true);
@@ -77,5 +80,7 @@ export function track(
   header.setUint16(34, 16, true);
   header.setUint32(36, 0x64617461); // data
   header.setUint32(40, dataBytes, true);
-  return new Blob([header, ...Array(plan.rounds).fill(section), done], { type: 'audio/wav' });
+  return new Blob([header, silence, ...Array(plan.rounds).fill(section), done], {
+    type: 'audio/wav',
+  });
 }
