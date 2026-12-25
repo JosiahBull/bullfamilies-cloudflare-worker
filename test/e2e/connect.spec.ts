@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 const local = 'http://127.0.0.1:8793/';
 const bookmark = 'https://example-app.bullfamilies.com';
 const direct = 'https://example-app.direct.bullfamilies.com/';
-const probe = direct + '.well-known/oak-connected-v2';
+const probe = direct + '.well-known/bullfamilies-connected-v2';
 
 // Keep the original bookmark on the public response for the entire test.
 // Intercept every request before navigation. No public or private DNS is needed.

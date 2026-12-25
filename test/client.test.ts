@@ -48,7 +48,7 @@ test('an offline click stays on the page and a successful retry redirects once',
 test('the probe omits credentials, paths, query strings and fragments', () => {
   const { url, options } = browser().latestProbe();
 
-  assert.equal(url, target + '.well-known/oak-connected-v2');
+  assert.equal(url, target + '.well-known/bullfamilies-connected-v2');
   assert.equal(options.credentials, 'omit');
   assert.equal(options.redirect, 'error');
   assert.equal(options.referrerPolicy, 'no-referrer');
