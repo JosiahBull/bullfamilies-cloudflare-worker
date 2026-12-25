@@ -1,3 +1,4 @@
+import { Pair, drawInvite } from './pair.js';
 import { clock, interval, weeks, track } from './timer.js';
 
 // Supplied by the build so Start needs no network requests or async decoding.
@@ -22,6 +23,18 @@ const pause = 'M6 5h3v14H6zM15 5h3v14h-3z';
 let bpm = 180;
 let loadedBpm = 0;
 let started = false;
+let lead = 0;
+let pair: Pair | undefined;
+let resumeTimer: number | undefined;
+let blocked = false;
+let together = false;
+const pairing = document.querySelector<HTMLDialogElement>('#pairing')!;
+const pairButton = document.querySelector<HTMLButtonElement>('#pair')!;
+const instructions = document.querySelector('#instructions')!;
+const invite = document.querySelector<HTMLAnchorElement>('#invite')!;
+const join = document.querySelector<HTMLButtonElement>('#join')!;
+const keep = document.querySelector<HTMLButtonElement>('#keep')!;
+const leave = document.querySelector<HTMLButtonElement>('#leave')!;
 
 const picker = document.querySelector('details')!;
 const summary = picker.querySelector('summary')!;
@@ -53,6 +66,7 @@ for (let i = 0; i < 60; i++) {
 
 function selectWeek(selected: typeof plan) {
   plan = selected;
+  lead = 0;
   if (audio.src) {
     const old = audio.src;
     audio.pause();
@@ -112,14 +126,21 @@ picker.addEventListener('focusout', (event) => {
 });
 
 function render() {
-  const time = audio.currentTime;
+  const time = Math.max(0, audio.currentTime - lead);
   const state = interval(time, plan);
   const finished = time >= plan.length;
-  const playing = !audio.paused;
+  const playing = pair ? pair.running : !audio.paused;
+  const counting = playing && audio.currentTime < lead;
+  pairButton.disabled = !pair && started && !finished;
+  start.disabled = !!pair && (!pair.connected || ((!playing || finished) && !pair.paired));
+  reset.disabled = !!pair && !pair.connected;
   const phase = document.querySelector('#phase')!;
-  if (phase.textContent !== state.phase) phase.textContent = state.phase;
+  const label = counting ? 'Get ready' : state.phase;
+  if (phase.textContent !== label) phase.textContent = label;
   const countdown = document.querySelector('#time')!;
-  countdown.textContent = clock(state.remaining);
+  countdown.textContent = counting
+    ? String(Math.ceil(lead - audio.currentTime))
+    : clock(state.remaining);
   countdown.classList.toggle('long', state.remaining >= 600);
   document.querySelector('#next')!.textContent = finished
     ? state.next
@@ -134,37 +155,47 @@ function render() {
   for (const [i, arc] of Array.from(arcs.children).entries()) {
     arc.classList.toggle('active', i < state.round);
   }
-  start.querySelector('span')!.textContent = finished
-    ? 'Start again'
-    : playing
-      ? 'Pause'
-      : started
-        ? 'Resume'
-        : 'Start workout';
+  start.querySelector('span')!.textContent = blocked
+    ? 'Enable audio'
+    : finished
+      ? 'Start again'
+      : playing
+        ? 'Pause'
+        : started
+          ? 'Resume'
+          : 'Start workout';
   document.querySelector('#symbol')!.setAttribute('d', playing && !finished ? pause : play);
   reset.hidden = !started || playing || finished;
-  const locked = started && !finished;
+  const locked = !!pair || (started && !finished);
+  document.querySelector('#locked')!.textContent = pair
+    ? 'Unpair to switch weeks.'
+    : 'Reset or finish this workout to switch weeks.';
   document.querySelector<HTMLElement>('#locked')!.hidden = !locked;
   for (const button of weekButtons)
     button.disabled = locked && button.value !== String(plan.week);
 }
 
+function loadTrack() {
+  const old = audio.src;
+  audio.src = URL.createObjectURL(track(bpm, voices, plan, lead));
+  if (old) URL.revokeObjectURL(old);
+  loadedBpm = bpm;
+}
 async function begin() {
   error.hidden = true;
   try {
     if (loadedBpm !== bpm) {
       const position = audio.currentTime;
-      const old = audio.src;
-      audio.src = URL.createObjectURL(track(bpm, voices, plan));
-      if (old) URL.revokeObjectURL(old);
-      loadedBpm = bpm;
+      loadTrack();
       if (position > 0) audio.currentTime = position;
     }
     started = true;
+    blocked = false;
     await audio.play();
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return;
     loadedBpm = 0;
+    blocked = !!pair;
     error.textContent = 'Audio could not start. Tap to try again.';
     error.hidden = false;
   }
@@ -172,7 +203,15 @@ async function begin() {
 }
 
 start.onclick = () => {
-  if (audio.currentTime >= plan.length) audio.currentTime = 0;
+  if (pair) {
+    if (blocked) {
+      sync(true);
+      return;
+    }
+    pair.send(pair.running && audio.currentTime - lead < plan.length ? 'pause' : 'play');
+    return;
+  }
+  if (audio.currentTime - lead >= plan.length) audio.currentTime = lead;
   else if (!audio.paused) {
     audio.pause();
     return;
@@ -180,8 +219,12 @@ start.onclick = () => {
   void begin();
 };
 reset.onclick = () => {
+  if (pair) {
+    pair.send('reset');
+    return;
+  }
   audio.pause();
-  audio.currentTime = 0;
+  audio.currentTime = lead;
   started = false;
   render();
 };
@@ -199,7 +242,8 @@ function adjust(value: number) {
   } catch {
     /* Private storage may be disabled. */
   }
-  if (!audio.paused && audio.currentTime < plan.length && bpm !== loadedBpm) void begin();
+  if (!audio.paused && started && audio.currentTime - lead < plan.length && bpm !== loadedBpm)
+    void begin();
 }
 try {
   const savedWeek = Number(localStorage.getItem('week'));
@@ -227,7 +271,7 @@ install.onclick = () => {
   if (prompt) {
     void prompt.prompt();
     prompt = undefined;
-  } else document.querySelector('dialog')!.showModal();
+  } else document.querySelector<HTMLDialogElement>('#installation')!.showModal();
 };
 window.addEventListener('appinstalled', () => {
   install.hidden = true;
@@ -237,3 +281,149 @@ if ('serviceWorker' in navigator)
     error.textContent = 'Offline setup failed. Reopen online to try again.';
     error.hidden = false;
   });
+
+// Compensate for media startup latency during the silent count-in.
+audio.addEventListener('timeupdate', () => {
+  if (
+    !pair?.connected ||
+    !pair.running ||
+    audio.paused ||
+    audio.seeking ||
+    audio.currentTime >= lead
+  )
+    return;
+  const target = lead + pair.position();
+  if (target > 0.5 && target < lead && Math.abs(audio.currentTime - target) > 0.12)
+    audio.currentTime = target;
+});
+
+function sync(changed: boolean) {
+  if (!pair) return;
+  const status = pair.paired ? 'Paired' : pair.connected ? 'Waiting' : 'Linking';
+  pairButton.querySelector('span')!.textContent = status;
+  pairButton.setAttribute('aria-pressed', String(pair.paired));
+  if (pair.paired && !together) {
+    together = true;
+    pairing.close();
+    invite.hidden = true;
+    invite.removeAttribute('href');
+  }
+  if (together) {
+    instructions.textContent = pair.paired
+      ? 'Either phone can start or pause this workout. Unpair to continue separately.'
+      : 'Waiting for the other phone. Audio continues while you reconnect.';
+    leave.textContent = 'Unpair';
+    keep.hidden = false;
+  } else if (pair.connected && invite.hasAttribute('href')) {
+    invite.hidden = false;
+    instructions.textContent = 'Scan with the other phone’s camera, then tap Join workout.';
+  } else {
+    instructions.textContent = pair.connected
+      ? 'Waiting for the other phone…'
+      : 'Reconnecting…';
+  }
+  // Refine the media position on reconnect and correct significant drift.
+  if (pair.connected) {
+    const position = pair.position();
+    const target = Math.max(0, lead + position);
+    const drift = Math.abs(audio.currentTime - target);
+    if (changed || (pair.running && drift > 0.25 && position < plan.length && !audio.paused)) {
+      clearTimeout(resumeTimer);
+      blocked = false;
+      if (!pair.running) {
+        audio.pause();
+        audio.currentTime = target;
+        started = position > 0;
+      } else {
+        const delay = pair.resumeDelay();
+        if (delay > 0) resumeTimer = window.setTimeout(() => sync(true), Math.ceil(delay));
+        else if (position >= plan.length + voices[2].length / 16000) {
+          audio.pause();
+          audio.currentTime = lead + plan.length;
+        } else {
+          audio.currentTime = target;
+          if (audio.paused) void begin();
+        }
+      }
+    }
+  }
+  render();
+}
+
+function unpair(reason?: string) {
+  clearTimeout(resumeTimer);
+  pair?.close();
+  pair = undefined;
+  together = false;
+  blocked = false;
+  pairing.close();
+  keep.hidden = true;
+  invite.hidden = true;
+  invite.removeAttribute('href');
+  pairButton.querySelector('span')!.textContent = 'Pair';
+  pairButton.removeAttribute('aria-pressed');
+  if (!started) selectWeek(plan);
+  if (reason) {
+    error.hidden = false;
+    error.textContent = reason;
+  }
+  render();
+}
+
+async function openPair(room: string, mode: 'host' | 'join') {
+  const session = new Pair();
+  pair = session;
+  error.hidden = true;
+  join.hidden = true;
+  instructions.textContent = 'Connecting…';
+  lead = 3;
+  started = false;
+  try {
+    // Use the local tap to authorize playback before the partner can start.
+    loadTrack();
+    await audio.play();
+    if (session !== pair) return;
+    audio.pause();
+    audio.currentTime = lead;
+    session.connect(room, plan.week, mode, sync, unpair);
+  } catch {
+    if (session === pair) unpair('Could not prepare audio. Try pairing again.');
+  }
+}
+pairButton.onclick = () => {
+  if (!pair) {
+    const room = crypto.randomUUID();
+    drawInvite(invite, room, plan.week);
+    leave.textContent = 'Cancel';
+    void openPair(room, 'host');
+  }
+  pairing.showModal();
+};
+keep.onclick = () => pairing.close();
+leave.onclick = () => unpair();
+pairing.oncancel = () => {
+  if (!together) unpair();
+};
+pairing.onclick = (event) => {
+  if (event.target === pairing && together) pairing.close();
+};
+
+const invitation = /^#pair=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([5-8])$/.exec(
+  location.hash,
+);
+if (invitation) {
+  history.replaceState(null, '', location.pathname);
+  const selected = weeks.find((w) => w.week === Number(invitation[2]))!;
+  instructions.textContent =
+    'Join week ' +
+    selected.week +
+    ' for ' +
+    selected.length / 60 +
+    ' minutes. Each phone keeps its own cadence.';
+  join.hidden = false;
+  join.onclick = () => {
+    selectWeek(selected);
+    void openPair(invitation[1]!, 'join');
+  };
+  pairing.showModal();
+}

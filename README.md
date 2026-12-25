@@ -21,7 +21,7 @@ Both DNS servers point the `direct` name to Oak’s private proxy. You need Tail
 ## Run timer
 
 [Tempo](https://run.bullfamilies.com/) is the only public app on this Worker.
-The exact hostname serves a fixed set of files. It needs a proxied DNS record
+The exact hostname serves the app and its pairing WebSocket. It needs a proxied DNS record
 of its own so clients using split DNS can reach it too.
 
 Tap the week at the top to choose a workout. Tempo starts on week 5 and
@@ -40,6 +40,24 @@ Use the buttons or type a cadence from 60 to 240 BPM. The default is 180.
 The browser assembles a single audio track from three short spoken cues
 and a synthesized click. Playback position drives the countdown, so background
 JavaScript timers never schedule the beats. A service worker caches the app
-for offline use. No workout data is sent to a server.
+for offline solo use.
+
+### Run together
+
+Choose the week on one phone and tap **Pair**. Scan the QR code with the
+other phone’s camera and tap **Join workout** to enable sound. Once both
+phones say **Paired**, either runner can start a three-second countdown,
+pause, resume or reset. Each phone keeps its own cadence. Tap **Paired**
+to unpair before changing weeks.
+
+Pairing requires a connection. Keep both apps open for remote controls.
+A phone that loses signal can keep playing its local track and catch up
+when it reconnects. A locked phone may miss commands until it wakes.
+After closing or reloading the app, pair again.
+
+A Cloudflare Durable Object coordinates each pair over `/pair`. It holds
+two random device keys, the week and timing state for up to an hour.
+The QR code grants the second seat. Keep it private. Unpairing online
+ends the room early. Cadence and audio stay on each device.
 
 Run `npm run check` to test the build, timing, audio and browser controls.

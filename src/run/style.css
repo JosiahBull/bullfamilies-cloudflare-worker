@@ -349,3 +349,63 @@ dialog button {
     width: min(100%, 49svh);
   }
 }
+#pair {
+  font-size: 15px;
+  min-height: 44px;
+  gap: 5px;
+}
+#pair[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0 12px;
+}
+#install span {
+  display: none;
+}
+#install {
+  width: 44px;
+}
+#pairing {
+  text-align: center;
+}
+#pairing canvas {
+  display: block;
+  width: min(100%, 270px);
+  height: auto;
+  margin: 0 auto 18px;
+  image-rendering: pixelated;
+}
+#pairing #leave {
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  margin-top: 10px;
+}
+@media (max-width: 405px) {
+  header {
+    gap: 3px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+  h1 svg {
+    width: 27px;
+  }
+  #pair svg {
+    display: none;
+  }
+  #pair {
+    min-width: 44px;
+  }
+  #pair[aria-pressed='true'] {
+    padding: 0 9px;
+  }
+  summary {
+    font-size: 15px;
+  }
+}
+@media (max-width: 350px) {
+  h1 svg {
+    display: none;
+  }
+}

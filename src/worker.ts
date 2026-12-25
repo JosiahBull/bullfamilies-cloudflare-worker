@@ -1,3 +1,5 @@
+import { connect, type Bindings } from './room.js';
+export { RunRoom } from './room.js';
 import { assets } from './run-assets.js';
 import { page, scriptHash } from './page.js';
 
@@ -31,23 +33,28 @@ function timer(path: string, method: string): Response {
       'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': 'noindex, nofollow',
       'Content-Security-Policy':
-        "default-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "default-src 'self'; connect-src 'self' wss://run.bullfamilies.com; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     },
   });
 }
 
 // The edge never contacts Oak. Keep the generic connection response on all other hosts.
-export default {
-  fetch({ method, url }: Request): Response {
-    if (method === 'GET' || method === 'HEAD') {
-      const { hostname, pathname } = new URL(url);
-      if (hostname === 'run.bullfamilies.com') return timer(pathname, method);
-      return new Response(method === 'GET' ? page : null, { status: 403, headers });
+function handle(request: Request): Response;
+function handle(request: Request, env: Bindings): Response | ReturnType<typeof connect>;
+function handle(request: Request, env?: Bindings) {
+  const { method, url } = request;
+  if (method === 'GET' || method === 'HEAD') {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === 'run.bullfamilies.com') {
+      if (pathname === '/pair' && env && method === 'GET') return connect(request, env);
+      return timer(pathname, method);
     }
+    return new Response(method === 'GET' ? page : null, { status: 403, headers });
+  }
 
-    return new Response(null, {
-      status: 405,
-      headers: { ...headers, Allow: 'GET, HEAD' },
-    });
-  },
-};
+  return new Response(null, {
+    status: 405,
+    headers: { ...headers, Allow: 'GET, HEAD' },
+  });
+}
+export default { fetch: handle };
