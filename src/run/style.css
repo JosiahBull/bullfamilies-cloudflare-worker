@@ -1,0 +1,263 @@
+:root {
+  --ink: #191914;
+  --sun: #ffdf56;
+  --paper: #fffdf5;
+  --rule: rgb(25 25 20 / 0.22);
+  background: var(--sun);
+  color: var(--ink);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 600;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2 {
+  margin: 0;
+}
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: max(18px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom));
+}
+main {
+  width: min(89vw, 420px);
+  display: grid;
+  gap: clamp(14px, 3svh, 30px);
+}
+header,
+.tempo,
+.controls,
+.stats,
+h1,
+label,
+button,
+.speed {
+  display: flex;
+  align-items: center;
+}
+header,
+.stats {
+  justify-content: space-between;
+}
+h1 {
+  font-size: 31px;
+  letter-spacing: -1.9px;
+  font-style: italic;
+  font-weight: 900;
+  gap: 3px;
+}
+h1 svg {
+  width: 35px;
+}
+button,
+input {
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 0;
+}
+button {
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  border-radius: 100px;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #3441ab;
+  outline-offset: 3px;
+}
+button svg,
+label svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#install {
+  font-size: 15px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+#install svg {
+  width: 19px;
+}
+.face {
+  width: min(100%, 53svh);
+  min-width: 235px;
+  aspect-ratio: 1;
+  position: relative;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+}
+.dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: -1;
+}
+#arcs {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+#arcs .active {
+  stroke: var(--ink);
+}
+#ticks {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.shoe {
+  width: 26%;
+  margin-bottom: 1.5%;
+}
+#phase {
+  font-size: 8cqw;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+#time {
+  font-size: 29cqw;
+  font-weight: 750;
+  line-height: 1.04;
+  letter-spacing: 0;
+  padding-right: 0;
+  transform: scaleX(0.96);
+  font-variant-numeric: tabular-nums;
+}
+#next {
+  font-size: 4.65cqw;
+  margin: 3% 0 4%;
+  letter-spacing: -0.02em;
+}
+.stats {
+  font-size: clamp(14px, 3.85vw, 17px);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.stats span:nth-child(2) {
+  border-inline: 1px solid var(--rule);
+  width: 34%;
+  text-align: center;
+}
+.tempo {
+  border-top: 1.5px solid var(--rule);
+  padding-top: clamp(14px, 3svh, 26px);
+}
+label {
+  gap: 7px;
+  flex: 1;
+  font-size: clamp(15px, 4.2vw, 18px);
+  letter-spacing: -0.03em;
+}
+.tempo button,
+#reset {
+  border: 1.7px solid;
+  width: 44px;
+  height: 44px;
+}
+.speed {
+  width: clamp(87px, 25vw, 108px);
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  letter-spacing: -0.025em;
+}
+input {
+  width: 3.2ch;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  font-weight: 700;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.controls {
+  gap: 12px;
+}
+#start,
+dialog button {
+  flex: 1;
+  height: clamp(58px, 8.6svh, 74px);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  background: var(--ink);
+  color: var(--paper);
+}
+#reset {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  align-self: stretch;
+}
+[hidden] {
+  display: none !important;
+}
+dialog {
+  max-width: min(375px, 90vw);
+  background: var(--paper);
+  color: inherit;
+  border: 2px solid;
+  border-radius: 22px;
+  padding: 24px;
+  line-height: 1.4;
+}
+dialog::backdrop {
+  background: #19191470;
+}
+dialog p {
+  font-weight: 400;
+}
+dialog button {
+  width: 100%;
+  height: 48px;
+  font-size: 17px;
+}
+@media (display-mode: standalone) {
+  #install {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  label svg {
+    display: none;
+  }
+}
+@media (max-height: 650px) {
+  main {
+    gap: 12px;
+  }
+  .tempo {
+    padding-top: 12px;
+  }
+  .face {
+    width: min(100%, 49svh);
+  }
+}
