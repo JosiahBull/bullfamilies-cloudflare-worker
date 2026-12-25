@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Connect to Oak</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;min-height:100svh;place-items:center;background:#eef6f3;color:#123e34;font:17px/1.5 ui-rounded,"Avenir Next",system-ui,sans-serif}
+main{width:min(100%,490px);padding:36px 25px 52px;text-align:center}
+svg{width:min(78%,286px);height:auto}
+h1{font-size:clamp(32px,7vw,43px);line-height:1.1;letter-spacing:-.045em;margin:22px 0 14px}
+p{margin:0 auto 24px;max-width:36ch;color:#345549;text-wrap:pretty}
+nav{display:flex;align-items:center;justify-content:center;gap:14px 22px;flex-wrap:wrap}
+a{font-weight:650;color:#155644;text-underline-offset:4px;font-size:16px;padding:10px 0}
+[role="status"]{font-size:15px;min-height:3em;margin:16px auto 0;color:#345549;max-width:36ch}
+.retry[aria-busy]{opacity:.8}
+.retry{font:inherit;font-weight:650;font-size:16px;cursor:pointer;touch-action:manipulation;border:0;background:#125944;color:white;text-decoration:none;padding:13px 28px;border-radius:12px}
+.retry:hover{background:#093f33}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #b45d1c;outline-offset:5px}
+details{font-size:15px;margin-top:8px;color:#456459}summary{cursor:pointer;font-weight:600}
+details p{margin:10px auto 0}
+@media(max-width:380px){nav{flex-direction:column;gap:6px}.retry{width:100%}}
+</style>
+<main>
+<svg viewBox="0 0 300 164" fill="none" aria-hidden="true">
+<circle cx="219" cy="52" r="31" fill="#f3c965"/>
+<path d="M7 137Q53 94 123 127Q190 154 290 113Q285 154 153 155Q51 157 7 137" fill="#b6d7bf"/>
+<path d="M16 141Q94 117 198 140Q257 150 289 128Q263 161 141 161Q46 159 16 141" fill="#82b49b"/>
+<path d="M147 7C176 7 189 29 188 41C216 37 236 74 216 96Q203 113 177 107Q152 130 121 106Q84 120 70 94C55 70 73 44 100 42Q107 6 147 7" fill="#28684e"/>
+<path d="M74 65Q103 87 133 62Q137 97 189 78Q214 72 221 84Q215 112 176 107Q151 129 121 106Q69 119 66 80Z" fill="#18523f"/>
+<path d="M129 140Q149 125 142 104L106 75L111 70L142 90L145 41H152L156 79L184 57L189 62L157 93Q151 131 171 140Z" fill="#503e2e"/>
+<g stroke="#f9f9e9" stroke-width="3"><circle cx="108" cy="71" r="6" fill="#f3c965"/><circle cx="148" cy="42" r="6" fill="#f3c965"/><circle cx="186" cy="59" r="6" fill="#f3c965"/></g>
+<path d="M52 136L45 125M52 136L57 120M243 137L239 123M243 137L252 127" stroke="#28684e" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<h1>Connect to Oak</h1>
+<p>This service is private. Connect to the family network in Tailscale. We’ll try to reconnect automatically.</p>
+<nav><button type="button" class="retry">Connect now</button><a href="https://tailscale.com/download" rel="noreferrer">Download Tailscale</a></nav>
+<div role="status" aria-live="polite"></div><noscript>Enable JavaScript to check your connection.</noscript>
+<details><summary>Already connected?</summary>
+<p>Tap Connect now to check this address. If it fails, check your bookmark, enable Tailscale DNS and allow local network access for this site if prompted.</p>
+<p>Need an invitation? Ask your family administrator.</p></details>
+</main>
+<script><!--CLIENT--></script>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "oak-connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Public connection page for the Oak family network",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc && node scripts/render.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "check": "npm test && wrangler deploy --dry-run --outdir dist/upload",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm test && wrangler deploy",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}
