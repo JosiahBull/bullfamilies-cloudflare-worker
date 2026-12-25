@@ -1,0 +1,55 @@
+name: Merge Dependabot updates
+
+on:
+  workflow_run:
+    workflows: [Check Worker]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'JosiahBull/oak-connect' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # This job has write access. Never check out the PR or run its code.
+      - name: Find the open Dependabot PR for the tested commit
+        id: pr
+        run: |
+          number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+            | jq -r --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" '
+                .[] | select(.user.login == "dependabot[bot]" and .draft == false
+                  and .head.repo.full_name == $repo and .head.sha == $sha) | .number')
+          if [[ "$number" =~ ^[0-9]+$ ]]; then
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The API checks the head SHA again and enforces main's required checks.
+      - name: Squash and merge the checked revision
+        if: steps.pr.outputs.number
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+            -f sha="$SHA" -f merge_method=squash | jq -e '.merged == true'
+
+      # A push made with GITHUB_TOKEN does not start a push workflow.
+      - name: Run the normal checks and production deployment on main
+        if: steps.pr.outputs.number
+        run: gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref main
