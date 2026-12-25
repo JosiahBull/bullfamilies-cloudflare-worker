@@ -135,6 +135,14 @@
       <a id="invite" aria-label="Pairing link" hidden
         ><canvas aria-label="Pairing QR code"></canvas
       ></a>
+      <video muted playsinline hidden aria-label="QR scanner"></video>
+      <button id="preview" hidden>Start camera</button>
+      <button id="scan" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M3 12h18" />
+        </svg>
+        Scan a QR code
+      </button>
       <button id="join" hidden>Join workout</button>
       <button id="keep" hidden>Keep paired</button>
       <button id="leave">Cancel</button>
