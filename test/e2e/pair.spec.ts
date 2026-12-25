@@ -32,8 +32,19 @@ test('two runners share a week, start, pause, resume and reset with independent 
     await expect(partner.locator('#bpm')).toHaveValue('180');
     await partner.locator('#start').click();
     await expect(page.locator('#phase')).toHaveText('Get ready');
-    await expect.poll(() => time(page)).toBeGreaterThan(3.2);
-    await expect.poll(() => time(partner)).toBeGreaterThan(3.2);
+    // Check the playing clocks before pausing snaps both to the shared position.
+    const playingTogether = async (after: number) => {
+      await expect
+        .poll(
+          async () => {
+            const [a, b] = await Promise.all([time(page), time(partner)]);
+            return Math.min(a, b) > after && Math.abs(a - b) < 0.4;
+          },
+          { timeout: 8000 },
+        )
+        .toBe(true);
+    };
+    await playingTogether(3.5);
     await page.locator('#start').click();
     for (const p of [page, partner]) {
       await expect(p.locator('#start')).toHaveText('Resume');
@@ -42,7 +53,7 @@ test('two runners share a week, start, pause, resume and reset with independent 
     const position = await time(partner);
     expect(await time(page)).toBeCloseTo(position, 1);
     await page.locator('#start').click();
-    await expect.poll(() => time(partner)).toBeGreaterThan(position + 0.2);
+    await playingTogether(position + 1.25);
     await partner.locator('#start').click();
     await expect(page.locator('#reset')).toBeVisible();
     await page.locator('#reset').click();

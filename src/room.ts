@@ -126,7 +126,7 @@ export class RunRoom {
       (room.at === null || position >= duration)
     ) {
       if (position >= duration) room.elapsed = 0;
-      room.at = now + (room.elapsed === 0 ? 3000 : 350);
+      room.at = now + (room.elapsed === 0 ? 3000 : 1000);
     } else if (data === 'pause:' + room.revision && room.at !== null) {
       room.elapsed = Math.min(position, duration);
       room.at = null;

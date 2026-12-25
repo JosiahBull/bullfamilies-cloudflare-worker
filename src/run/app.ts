@@ -282,20 +282,17 @@ if ('serviceWorker' in navigator)
     error.hidden = false;
   });
 
-// Compensate for media startup latency during the silent count-in.
-audio.addEventListener('timeupdate', () => {
-  if (
-    !pair?.connected ||
-    !pair.running ||
-    audio.paused ||
-    audio.seeking ||
-    audio.currentTime >= lead
-  )
-    return;
+// Compensate once for each phone's media pipeline during the silent lead-in.
+let latency = 0;
+let calibration: number | undefined;
+function calibrate() {
+  if (!pair?.connected || !pair.running || audio.paused || audio.currentTime >= lead) return;
   const target = lead + pair.position();
-  if (target > 0.5 && target < lead && Math.abs(audio.currentTime - target) > 0.12)
-    audio.currentTime = target;
-});
+  latency = Math.min(0.9, Math.max(0, target - audio.currentTime));
+  // A seek has its own startup delay. Account for it without seeking
+  // repeatedly, which can actually push a slower decoder further behind.
+  if (latency > 0.1 && target + latency < lead) audio.currentTime = target + latency;
+}
 
 function sync(changed: boolean) {
   if (!pair) return;
@@ -329,19 +326,22 @@ function sync(changed: boolean) {
     const drift = Math.abs(audio.currentTime - target);
     if (changed || (pair.running && drift > 0.25 && position < plan.length && !audio.paused)) {
       clearTimeout(resumeTimer);
+      clearTimeout(calibration);
       blocked = false;
       if (!pair.running) {
         audio.pause();
         audio.currentTime = target;
         started = position > 0;
       } else {
-        const delay = pair.resumeDelay();
+        // Start the decoder early on resume without cutting into a spoken cue.
+        const delay = pair.resumeDelay() - latency * 1000;
         if (delay > 0) resumeTimer = window.setTimeout(() => sync(true), Math.ceil(delay));
         else if (position >= plan.length + voices[2].length / 16000) {
           audio.pause();
           audio.currentTime = lead + plan.length;
         } else {
-          audio.currentTime = target;
+          if (position < 0 && audio.paused) calibration = window.setTimeout(calibrate, 1550);
+          audio.currentTime = target + (position > 0 && !audio.paused ? latency : 0);
           if (audio.paused) void begin();
         }
       }
@@ -352,6 +352,7 @@ function sync(changed: boolean) {
 
 function unpair(reason?: string) {
   clearTimeout(resumeTimer);
+  clearTimeout(calibration);
   pair?.close();
   pair = undefined;
   together = false;
@@ -376,6 +377,7 @@ async function openPair(room: string, mode: 'host' | 'join') {
   error.hidden = true;
   join.hidden = true;
   instructions.textContent = 'Connecting…';
+  latency = 0;
   lead = 3;
   started = false;
   try {
