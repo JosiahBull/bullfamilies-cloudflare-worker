@@ -7,8 +7,8 @@ import type {
 import { weeks } from './run/timer.js';
 
 declare const WebSocketPair: typeof Pair;
-export interface Bindings {
-  ROOMS: DurableObjectNamespace;
+export interface RoomContext {
+  exports: { RunRoom: DurableObjectNamespace };
 }
 
 export interface Timeline {
@@ -29,7 +29,7 @@ const protocol = new RegExp(
   '^tempo\\.(' + uuid + ')\\.(' + uuid + ')\\.([5-8])\\.(host|join|resume)$',
 );
 
-export function connect(request: Request, env: Bindings) {
+export function connect(request: Request, ctx: RoomContext) {
   const value = request.headers.get('Sec-WebSocket-Protocol') ?? '';
   const match = protocol.exec(value);
   if (
@@ -38,7 +38,8 @@ export function connect(request: Request, env: Bindings) {
     request.headers.get('Origin') !== new URL(request.url).origin
   )
     return new Response(null, { status: 403 });
-  return env.ROOMS.getByName(match[1]!).fetch('https://room/', {
+  // Use the local export so the first versions upload can precede namespace creation.
+  return ctx.exports.RunRoom.getByName(match[1]!).fetch('https://room/', {
     headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': value },
   });
 }

@@ -1,4 +1,4 @@
-import { connect, type Bindings } from './room.js';
+import { connect, type RoomContext } from './room.js';
 export { RunRoom } from './room.js';
 import { assets } from './run-assets.js';
 import { page, scriptHash } from './page.js';
@@ -40,13 +40,17 @@ function timer(path: string, method: string): Response {
 
 // The edge never contacts Oak. Keep the generic connection response on all other hosts.
 function handle(request: Request): Response;
-function handle(request: Request, env: Bindings): Response | ReturnType<typeof connect>;
-function handle(request: Request, env?: Bindings) {
+function handle(
+  request: Request,
+  env: unknown,
+  ctx: RoomContext,
+): Response | ReturnType<typeof connect>;
+function handle(request: Request, _env?: unknown, ctx?: RoomContext) {
   const { method, url } = request;
   if (method === 'GET' || method === 'HEAD') {
     const { hostname, pathname } = new URL(url);
     if (hostname === 'run.bullfamilies.com') {
-      if (pathname === '/pair' && env && method === 'GET') return connect(request, env);
+      if (pathname === '/pair' && ctx && method === 'GET') return connect(request, ctx);
       return timer(pathname, method);
     }
     return new Response(method === 'GET' ? page : null, { status: 403, headers });

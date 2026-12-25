@@ -302,11 +302,11 @@ audio.addEventListener('timeupdate', () => {
     pair?.connected &&
     pair.running &&
     !audio.paused &&
-    pair.position() > 0 &&
+    pair.position() > 1.5 &&
     performance.now() - lastCheck > 2500
   ) {
-    lastCheck = performance.now();
     sync(false);
+    lastCheck = performance.now();
   }
 });
 
@@ -339,8 +339,19 @@ function sync(changed: boolean) {
   if (pair.connected) {
     const position = pair.position();
     const target = Math.max(0, lead + position);
-    const drift = Math.abs(audio.currentTime - target);
-    if (changed || (pair.running && drift > 0.25 && position < plan.length && !audio.paused)) {
+    const drift = target - audio.currentTime;
+    // A running seek can take longer than starting a paused track. Learn
+    // the difference from the residual offset instead of chasing the same
+    // delay every few seconds. Leave room for the opening voice cue.
+    const correcting =
+      pair.running &&
+      !audio.paused &&
+      position > 1.5 &&
+      position < plan.length &&
+      performance.now() - lastCheck >= 2500 &&
+      Math.abs(drift) > 0.25;
+    if (changed || correcting) {
+      if (correcting && !changed) latency = Math.max(0, Math.min(0.9, latency + drift));
       lastCheck = performance.now();
       clearTimeout(resumeTimer);
       clearTimeout(calibration);
