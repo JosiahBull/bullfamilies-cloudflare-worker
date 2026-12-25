@@ -38,9 +38,7 @@
 
     if (response.status !== 200 || response.redirected) return false;
 
-    // Accept either exact response only while the private proxy switches markers.
-    const marker = await response.text();
-    return marker === 'bullfamilies-private-proxy-v2' || marker === 'oak-private-proxy-v2';
+    return (await response.text()) === 'bullfamilies-private-proxy-v2';
   }
 
   async function check(manual = false): Promise<void> {
