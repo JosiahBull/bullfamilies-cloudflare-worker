@@ -16,7 +16,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +26,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run check
 
   # Keep PR checks on a separate runner with no production environment.
@@ -37,7 +38,7 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +57,7 @@ jobs:
         run: |
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           if [ "$head" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Deploy the checked version to Cloudflare
+      - name: Deploy to Cloudflare and roll back on smoke test failure
         if: steps.head.outputs.current == 'true'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -64,6 +65,3 @@ jobs:
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Missing production deployment token}"
           npm run release
-      - name: Verify the live public page
-        if: steps.head.outputs.current == 'true'
-        run: npm run smoke
