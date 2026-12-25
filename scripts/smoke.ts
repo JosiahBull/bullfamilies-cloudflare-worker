@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import worker from '../dist/worker.js';
 
-const host = 'oak-connect-check.bullfamilies.com';
+const host = 'bullfamilies-cloudflare-worker-check.bullfamilies.com';
 const url = 'https://' + host + '/';
 const timeoutMs = 8_000;
 const maxAttempts = 10;

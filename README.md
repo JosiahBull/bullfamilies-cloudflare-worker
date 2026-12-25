@@ -1,6 +1,6 @@
-# Oak Connect
+# bullfamilies-cloudflare-worker
 
-Oak Connect opens private apps after you join Tailscale, even if your browser cached Cloudflare’s address.
+This Worker helps you open private apps on `bullfamilies.com` after you join Tailscale, even if your browser cached Cloudflare’s address.
 
 ## How split DNS works
 
@@ -10,7 +10,7 @@ flowchart TD
     lookup -->|On Tailscale| oak["Oak DNS returns the private proxy address"]
     lookup -->|Off Tailscale| publicDNS["Public DNS returns a Cloudflare address"]
     oak --> app["Browser opens the app"]
-    publicDNS --> page["Cloudflare shows Oak Connect"]
+    publicDNS --> page["Cloudflare shows the connection page"]
     page --> check["Browser checks app.direct.bullfamilies.com over HTTPS"]
     check -->|Verified within 3 seconds| app
     check -->|Check fails| stay["Stay on the page and retry"]
