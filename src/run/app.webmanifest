@@ -1,0 +1,14 @@
+{
+  "name": "Tempo Run Timer",
+  "short_name": "Tempo",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffdf56",
+  "theme_color": "#ffdf56",
+  "icons": [
+    { "src": "/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

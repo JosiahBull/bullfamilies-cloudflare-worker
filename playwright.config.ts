@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './test/e2e',
   forbidOnly: true,
   workers: 2,
-  testMatch: 'connect.spec.ts',
+  testMatch: ['connect.spec.ts', 'run.spec.ts'],
   projects: [
     { name: 'runtime', testMatch: 'runtime.spec.ts' },
     { name: 'chromium', use: { browserName: 'chromium' } },

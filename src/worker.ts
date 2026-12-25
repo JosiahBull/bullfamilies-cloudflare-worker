@@ -1,3 +1,4 @@
+import { assets } from './run-assets.js';
 import { page, scriptHash } from './page.js';
 
 const headers = {
@@ -18,10 +19,29 @@ const headers = {
   ].join('; '),
 };
 
-// The public edge never contacts Oak or inspects request headers, URLs or bodies.
+function timer(path: string, method: string): Response {
+  const asset = assets[path];
+  if (!asset) return new Response(null, { status: 404 });
+  const [type, body] = asset;
+  return new Response(method === 'HEAD' ? null : body, {
+    headers: {
+      'Content-Type': type,
+      'Cache-Control': 'no-cache',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Content-Security-Policy':
+        "default-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+// The edge never contacts Oak. Keep the generic connection response on all other hosts.
 export default {
-  fetch({ method }: Request): Response {
+  fetch({ method, url }: Request): Response {
     if (method === 'GET' || method === 'HEAD') {
+      const { hostname, pathname } = new URL(url);
+      if (hostname === 'run.bullfamilies.com') return timer(pathname, method);
       return new Response(method === 'GET' ? page : null, { status: 403, headers });
     }
 

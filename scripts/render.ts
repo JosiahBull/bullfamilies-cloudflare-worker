@@ -40,3 +40,59 @@ writeFileSync(
     '',
   ].join('\n'),
 );
+
+// Only this small, fixed set of public files can be served on the timer host.
+const timer: Record<string, [string, string]> = {};
+for (const file of [
+  'index.html',
+  'style.css',
+  'app.webmanifest',
+  '192.png',
+  '512.png',
+  'apple.png',
+]) {
+  const type = file.endsWith('.png')
+    ? 'image/png'
+    : file.endsWith('.html')
+      ? 'text/html'
+      : file.endsWith('.css')
+        ? 'text/css'
+        : 'application/manifest+json';
+  timer[file === 'index.html' ? '/' : '/' + file] = [
+    type,
+    readFileSync('src/run/' + file, type === 'image/png' ? 'base64' : 'utf8'),
+  ];
+}
+const cues = ['run', 'walk', 'done'].map((name) => {
+  const wav = readFileSync('src/run/' + name + '.wav');
+  if (
+    wav.toString('ascii', 36, 40) !== 'data' ||
+    wav.readUInt32LE(24) !== 16000 ||
+    wav.readUInt16LE(22) !== 1 ||
+    wav.readUInt16LE(34) !== 16
+  )
+    throw new Error('Expected mono PCM16 at 16 kHz');
+  return wav.subarray(44).toString('base64');
+});
+timer['/timer.js'] = ['text/javascript', readFileSync('dist/run/timer.js', 'utf8')];
+timer['/app.js'] = [
+  'text/javascript',
+  'const cues = ' + JSON.stringify(cues) + ';\n' + readFileSync('dist/run/app.js', 'utf8'),
+];
+const revision = createHash('sha256').update(JSON.stringify(timer)).digest('hex').slice(0, 16);
+timer['/sw.js'] = [
+  'text/javascript',
+  'const cacheName = "tempo-' +
+    revision +
+    '";\nconst files = ' +
+    JSON.stringify(Object.keys(timer)) +
+    ';\n' +
+    readFileSync('src/run/sw.js', 'utf8'),
+];
+writeFileSync(
+  'dist/run-assets.js',
+  'export const assets = ' +
+    JSON.stringify(timer) +
+    ';\n' +
+    'for(const asset of Object.values(assets)) if(asset[0]==="image/png") asset[1]=Uint8Array.from(atob(asset[1]), c=>c.charCodeAt(0));\n',
+);

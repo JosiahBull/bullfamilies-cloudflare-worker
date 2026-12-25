@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#ffdf56" />
+    <title>Tempo · Run timer</title>
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple.png" />
+    <link rel="icon" href="/192.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>
+          <svg aria-hidden="true" viewBox="0 0 40 28">
+            <path
+              fill="currentColor"
+              d="M1 25 12 3h6L7 25zm10 0L22 3h6L17 25zm10 0L32 3h7L28 25z"
+            /></svg
+          >Tempo
+        </h1>
+        <button id="install">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>Install
+        </button>
+      </header>
+      <section class="face" aria-label="Interval timer">
+        <svg class="dial" viewBox="0 0 360 360" aria-hidden="true">
+          <g id="arcs" transform="rotate(-90 180 180)"></g>
+          <g id="ticks"></g>
+        </svg>
+        <svg
+          class="shoe"
+          viewBox="0 0 116 68"
+          aria-hidden="true"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <g
+            stroke="#191914"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="3.5"
+          >
+            <path d="M6 20h23M16 30h9M2 40h15" fill="none" />
+            <g transform="rotate(12 69 37)">
+              <path
+                d="M28 44Q27 37 33 29L39 14Q40 10 44 13L51 21Q56 24 63 19L68 13Q70 11 73 14L83 25L96 31Q108 31 110 39Q112 46 105 50Q97 56 76 56L31 54Q24 53 28 44Z"
+                fill="#fffdf5"
+              />
+              <path
+                d="M29 41Q46 39 60 45Q86 54 110 39L110 44Q107 55 82 56L31 54Q24 52 28 44Z"
+                fill="#fffdf5"
+              />
+              <path d="M32 32Q41 31 47 41L29 41Z" fill="#191914" />
+              <path
+                d="M65 17 74 11 83 25M78 22 72 26m11 0-6 5m12-2-6 6M41 54l2-5m9 5 2-4m36 4-1-4"
+                fill="none"
+              />
+              <path fill="#191914" stroke="none" d="M48 37 65 25 62 33 74 31 54 44 58 36Z" />
+            </g>
+          </g>
+        </svg>
+        <h2 id="phase" aria-live="polite">Run</h2>
+        <div id="time" role="timer">2:00</div>
+        <div id="next">Next · Walk 0:30</div>
+      </section>
+      <div class="stats">
+        <span id="round">Round 1 of 8</span>
+        <span>5/10 effort</span>
+        <span id="total">20:00 left</span>
+      </div>
+      <div class="tempo">
+        <label for="bpm"
+          ><svg viewBox="0 0 24 24">
+            <path d="M4 20 9 4h6l1 4m2 6 2 6H4m8-4 9-12m-5 3 4 3M8 16h7" /></svg
+          >Metronome</label
+        >
+        <button id="slower" aria-label="Decrease BPM">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <div class="speed">
+          <input
+            id="bpm"
+            type="number"
+            inputmode="numeric"
+            value="180"
+            min="60"
+            max="240"
+            aria-label="Beats per minute"
+          />
+          BPM
+        </div>
+        <button id="faster" aria-label="Increase BPM">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+      </div>
+      <div class="controls">
+        <button id="reset" aria-label="Reset workout" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6" /></svg>
+        </button>
+        <button id="start">
+          <svg viewBox="0 0 24 24">
+            <path id="symbol" fill="currentColor" d="M6 4v16l13-8Z" /></svg
+          ><span>Start workout</span>
+        </button>
+      </div>
+      <div role="alert" hidden></div>
+      <audio></audio>
+    </main>
+    <dialog aria-labelledby="help">
+      <h2 id="help">Add to Home Screen</h2>
+      <p>On iPhone, open Tempo in Safari, tap Share, then choose <b>Add to Home Screen</b>.</p>
+      <p>
+        On Android, open the Chrome menu and choose <b>Add to Home screen</b> or
+        <b>Install app</b>.
+      </p>
+      <form method="dialog"><button>Got it</button></form>
+    </dialog>
+  </body>
+</html>
