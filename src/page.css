@@ -1,0 +1,123 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  background: #eef6f3;
+  color: #123e34;
+  font:
+    17px/1.5 ui-rounded,
+    'Avenir Next',
+    system-ui,
+    sans-serif;
+}
+
+main {
+  width: min(100%, 490px);
+  padding: 36px 25px 52px;
+  text-align: center;
+}
+
+svg {
+  width: min(78%, 286px);
+  height: auto;
+}
+
+h1 {
+  font-size: clamp(32px, 7vw, 43px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  margin: 22px 0 14px;
+}
+
+p {
+  margin: 0 auto 24px;
+  max-width: 36ch;
+  color: #345549;
+  text-wrap: pretty;
+}
+
+/* Connection controls */
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px 22px;
+  flex-wrap: wrap;
+}
+
+a {
+  font-weight: 650;
+  color: #155644;
+  text-underline-offset: 4px;
+  font-size: 16px;
+  padding: 10px 0;
+}
+
+/* Reserve room for two lines while the browser checks the connection. */
+[role='status'] {
+  font-size: 15px;
+  min-height: 3em;
+  margin: 16px auto 0;
+  color: #345549;
+  max-width: 36ch;
+}
+
+.retry[aria-busy] {
+  opacity: 0.8;
+}
+
+.retry {
+  font: inherit;
+  font-weight: 650;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 0;
+  background: #125944;
+  color: white;
+  text-decoration: none;
+  padding: 13px 28px;
+  border-radius: 12px;
+}
+
+.retry:hover {
+  background: #093f33;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #b45d1c;
+  outline-offset: 5px;
+}
+
+/* Troubleshooting */
+details {
+  font-size: 15px;
+  margin-top: 8px;
+  color: #456459;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details p {
+  margin: 10px auto 0;
+}
+
+@media (max-width: 380px) {
+  nav {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .retry {
+    width: 100%;
+  }
+}
