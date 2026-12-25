@@ -35,7 +35,7 @@ async function network(page: Page) {
             state.mode === 'connected' ? bookmark : 'https://wrong.invalid',
           'Content-Type': 'text/plain',
         },
-        body: 'oak-private-proxy-v2',
+        body: 'bullfamilies-private-proxy-v2',
       });
     }
 
