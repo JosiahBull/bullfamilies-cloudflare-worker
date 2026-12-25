@@ -19,12 +19,14 @@ export function drawInvite(link: HTMLAnchorElement, room: string, week: number) 
 
 interface Snapshot extends Timeline {
   paired: boolean;
+  partnerBpm: number | null;
 }
 
 // Use a monotonic clock on each phone. A ping estimates the server's time
 // halfway through the round trip, even if the phones have different clocks.
 export class Pair {
   private socket?: WebSocket;
+  private cadence = 180;
   private device = crypto.randomUUID();
   private retry?: number;
   private heartbeat?: number;
@@ -54,19 +56,24 @@ export class Pair {
     update: (changed: boolean) => void,
     end: (reason: string) => void,
   ) {
+    this.cadence = bpm;
     const open = () => {
+      const initial = this.cadence;
       const url = new URL('/pair', location.href);
       url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const role = this.state ? 'resume' : mode;
       const socket = new WebSocket(
         url,
-        'tempo.' + room + '.' + this.device + '.' + week + '.' + role + '.' + bpm,
+        'tempo.' + room + '.' + this.device + '.' + week + '.' + role + '.' + initial,
       );
       this.socket = socket;
       this.samples = [];
       this.sent = undefined;
       this.received = performance.now();
-      socket.onopen = () => this.ping();
+      socket.onopen = () => {
+        if (this.cadence !== initial) this.setBpm(this.cadence);
+        this.ping();
+      };
       socket.onmessage = (event) => {
         const message: Snapshot | { pong: number } = JSON.parse(event.data);
         this.received = performance.now();
@@ -95,8 +102,7 @@ export class Pair {
           this.synced = true;
           if (this.state) update(first);
         } else {
-          const changed =
-            message.revision !== this.state?.revision || message.bpm !== this.state?.bpm;
+          const changed = message.revision !== this.state?.revision;
           this.state = message;
           if (this.synced) update(changed);
         }
@@ -128,11 +134,16 @@ export class Pair {
   };
 
   get bpm() {
-    return this.state?.bpm;
+    return this.cadence;
+  }
+
+  get partnerBpm() {
+    return this.paired ? this.state?.partnerBpm : null;
   }
 
   setBpm(bpm: number) {
-    if (this.connected) this.socket!.send('bpm:' + bpm);
+    this.cadence = bpm;
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send('bpm:' + bpm);
   }
 
   // Express all deadlines in local performance-clock seconds.

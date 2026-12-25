@@ -166,9 +166,29 @@ label svg {
   border-top: 1.5px solid var(--rule);
   padding-top: clamp(14px, 3svh, 26px);
 }
+.metronome {
+  flex: 1;
+}
+#metronome-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+#metronome-status::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a44612;
+}
+#metronome-status.matched::before {
+  background: #19613f;
+}
 label {
   gap: 7px;
-  flex: 1;
   font-size: clamp(15px, 4.2vw, 18px);
   letter-spacing: -0.03em;
 }
@@ -389,6 +409,11 @@ dialog button {
   color: var(--ink);
   border: 1.5px solid var(--ink);
   margin-top: 10px;
+}
+@media (max-width: 450px) {
+  #pair[aria-pressed='true'] svg {
+    display: none;
+  }
 }
 @media (max-width: 405px) {
   header {

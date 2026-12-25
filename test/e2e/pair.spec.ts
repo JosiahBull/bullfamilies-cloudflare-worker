@@ -20,6 +20,20 @@ async function observeAudio(page: Page) {
       nodes.get(this)!.end = at;
       stop.call(this, at);
     };
+    Object.defineProperty(window, 'clickBpm', {
+      get() {
+        for (const [source, { at, end }] of nodes) {
+          const now = source.context.currentTime;
+          if (now < at || now >= end) continue;
+          const buffer = source.buffer!;
+          // Beat 12 is clear of the start cue, with distinct sample positions.
+          return [179, 180].find((bpm) => {
+            const index = Math.round((12 * 60 * buffer.sampleRate) / bpm);
+            return Math.abs(buffer.getChannelData(0)[index + 12]!) > 0.03;
+          });
+        }
+      },
+    });
     Object.defineProperty(window, 'playingAt', {
       get() {
         for (const [source, { at, offset, end }] of nodes) {
@@ -47,7 +61,7 @@ const time = (page: Page) =>
   page.evaluate(() => (window as Window & { playingAt?: number }).playingAt);
 test.use({ viewport: { width: 320, height: 620 } });
 
-test('two runners share cadence and playback through start, pause, resume and reset', async ({
+test('independent BPMs show when beats match and keep the same workout clock', async ({
   page,
   browser,
 }) => {
@@ -71,10 +85,21 @@ test('two runners share cadence and playback through start, pause, resume and re
       await expect(p.locator('#time')).toHaveText('5:00');
       await expect(p.locator('#start')).toBeEnabled();
     }
-    await expect(page.locator('#bpm')).toHaveValue('179');
-    await expect(partner.locator('#bpm')).toHaveValue('179');
-    await partner.locator('#faster').click();
-    await expect(page.locator('#bpm')).toHaveValue('180');
+    const checkCadence = async (a: number, b: number) => {
+      await expect(page.locator('#bpm')).toHaveValue(String(a));
+      await expect(partner.locator('#bpm')).toHaveValue(String(b));
+      for (const p of [page, partner]) {
+        const status = p.locator('#metronome-status');
+        await expect(status).toBeVisible();
+        await expect(status).toHaveText(a === b ? 'In sync' : 'Not in sync');
+      }
+    };
+    await checkCadence(179, 180);
+    await page.locator('#pair').click();
+    await expect(page.locator('#instructions')).toContainText('180 BPM');
+    await page.locator('#keep').click();
+    await partner.locator('#slower').click();
+    await checkCadence(179, 179);
     await partner.locator('#start').click();
     await expect(partner.locator('#start')).toHaveText('Pause');
     await expect(page.locator('#phase')).toHaveText('Get ready');
@@ -91,9 +116,22 @@ test('two runners share cadence and playback through start, pause, resume and re
         .toBeLessThan(0.06);
     };
     await playingTogether(0.5);
-    await page.locator('#slower').click();
-    await expect(partner.locator('#bpm')).toHaveValue('179');
+    await page.locator('#faster').click();
+    await checkCadence(180, 179);
     await playingTogether(1.5);
+    // Check the PCM in the active sources as well as the displayed settings.
+    await expect
+      .poll(() =>
+        Promise.all(
+          [page, partner].map((p) =>
+            p.evaluate(() => (window as Window & { clickBpm?: number }).clickBpm),
+          ),
+        ),
+      )
+      .toEqual([180, 179]);
+    await partner.locator('#faster').click();
+    await checkCadence(180, 180);
+    await playingTogether(2);
     await page.locator('#start').click();
     for (const p of [page, partner]) {
       await expect(p.locator('#start')).toHaveText('Resume');
@@ -101,7 +139,7 @@ test('two runners share cadence and playback through start, pause, resume and re
     }
     await expect(partner.locator('#time')).toHaveText(await page.locator('#time').innerText());
     await page.locator('#start').click();
-    await playingTogether(2);
+    await playingTogether(2.5);
     await partner.locator('#start').click();
     await expect(page.locator('#reset')).toBeVisible();
     await page.locator('#reset').click();
@@ -111,7 +149,10 @@ test('two runners share cadence and playback through start, pause, resume and re
     await expect(page.locator('#pair')).toHaveText('Pair');
     await expect(partner.locator('#pair')).toHaveText('Pair');
     await expect(partner.locator('#bpm')).toHaveValue('180');
-    await expect(page.locator('#bpm')).toHaveValue('179');
+    await expect(page.locator('#bpm')).toHaveValue('180');
+    for (const p of [page, partner]) await expect(p.locator('#metronome-status')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('#bpm')).toHaveValue('180');
   } finally {
     await partner.close();
   }
@@ -135,13 +176,14 @@ test('reserved seats reject a third phone and reconnect to the latest pause', as
         at: number | null;
         elapsed: number;
         paired: boolean;
+        partnerBpm: number | null;
         revision: number;
       }>((resolve) => (ws.onmessage = (event) => resolve(JSON.parse(event.data))));
     }
     const one = open(crypto.randomUUID(), 'host');
     await next(one);
     const key = crypto.randomUUID();
-    const two = open(key, 'join');
+    const two = open(key, 'join.170');
     await next(two);
     const third = open(crypto.randomUUID(), 'join');
     const rejected = await new Promise<number>(
@@ -155,7 +197,7 @@ test('reserved seats reject a third phone and reconnect to the latest pause', as
     const disconnected = await next(one);
     one.send('pause:1');
     const paused = await next(one);
-    const back = open(key, 'resume');
+    const back = open(key, 'resume.170');
     const resumed = await next(back);
     back.send('leave');
     return { first, duplicate, rejected, disconnected, paused, resumed };
@@ -163,9 +205,16 @@ test('reserved seats reject a third phone and reconnect to the latest pause', as
   expect(result.rejected).toBe(4001);
   expect(result.first.at).toBeGreaterThan(0);
   expect(result.duplicate).toEqual(result.first);
+  expect(result.first.partnerBpm).toBe(170);
   expect(result.disconnected.paired).toBe(false);
+  expect(result.disconnected.partnerBpm).toBeNull();
   expect(result.paused.at).toBeNull();
-  expect(result.resumed).toEqual({ ...result.paused, paired: true });
+  expect(result.resumed).toEqual({
+    ...result.paused,
+    paired: true,
+    bpm: 170,
+    partnerBpm: 180,
+  });
 });
 
 test('scan the other screen in-app and release the camera before joining', async ({

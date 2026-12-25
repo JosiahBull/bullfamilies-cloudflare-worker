@@ -92,11 +92,14 @@
         <span id="total">20:00 left</span>
       </div>
       <div class="tempo">
-        <label for="bpm"
-          ><svg viewBox="0 0 24 24">
-            <path d="M4 20 9 4h6l1 4m2 6 2 6H4m8-4 9-12m-5 3 4 3M8 16h7" /></svg
-          >Metronome</label
-        >
+        <div class="metronome">
+          <label for="bpm"
+            ><svg viewBox="0 0 24 24">
+              <path d="M4 20 9 4h6l1 4m2 6 2 6H4m8-4 9-12m-5 3 4 3M8 16h7" /></svg
+            >Metronome</label
+          >
+          <span id="metronome-status" role="status" hidden></span>
+        </div>
         <button id="slower" aria-label="Decrease BPM">
           <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
         </button>
