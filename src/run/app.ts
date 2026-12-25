@@ -294,6 +294,22 @@ function calibrate() {
   if (latency > 0.1 && target + latency < lead) audio.currentTime = target + latency;
 }
 
+// Audio output can restart after a Bluetooth handoff or a background
+// interruption. Recheck against the room clock after the decoder settles.
+let lastCheck = 0;
+audio.addEventListener('timeupdate', () => {
+  if (
+    pair?.connected &&
+    pair.running &&
+    !audio.paused &&
+    pair.position() > 0 &&
+    performance.now() - lastCheck > 2500
+  ) {
+    lastCheck = performance.now();
+    sync(false);
+  }
+});
+
 function sync(changed: boolean) {
   if (!pair) return;
   const status = pair.paired ? 'Paired' : pair.connected ? 'Waiting' : 'Linking';
@@ -325,6 +341,7 @@ function sync(changed: boolean) {
     const target = Math.max(0, lead + position);
     const drift = Math.abs(audio.currentTime - target);
     if (changed || (pair.running && drift > 0.25 && position < plan.length && !audio.paused)) {
+      lastCheck = performance.now();
       clearTimeout(resumeTimer);
       clearTimeout(calibration);
       blocked = false;

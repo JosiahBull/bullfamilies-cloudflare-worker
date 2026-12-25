@@ -33,18 +33,23 @@ test('two runners share a week, start, pause, resume and reset with independent 
     await partner.locator('#start').click();
     await expect(page.locator('#phase')).toHaveText('Get ready');
     // Check the playing clocks before pausing snaps both to the shared position.
-    const playingTogether = async (after: number) => {
+    const playingTogether = async (after: number, minimumMs: number) => {
+      const since = performance.now();
       await expect
         .poll(
           async () => {
             const [a, b] = await Promise.all([time(page), time(partner)]);
-            return Math.min(a, b) > after && Math.abs(a - b) < 0.4;
+            // A headless audio sink may buffer faster than wall time. Check
+            // that the server countdown has also elapsed before pausing.
+            const elapsed = performance.now() - since;
+            if (elapsed < minimumMs || Math.min(a, b) <= after) return Infinity;
+            return Math.abs(a - b);
           },
           { timeout: 8000 },
         )
-        .toBe(true);
+        .toBeLessThan(0.4);
     };
-    await playingTogether(3.5);
+    await playingTogether(3.5, 3500);
     await page.locator('#start').click();
     for (const p of [page, partner]) {
       await expect(p.locator('#start')).toHaveText('Resume');
@@ -53,7 +58,7 @@ test('two runners share a week, start, pause, resume and reset with independent 
     const position = await time(partner);
     expect(await time(page)).toBeCloseTo(position, 1);
     await page.locator('#start').click();
-    await playingTogether(position + 1.25);
+    await playingTogether(position + 1.25, 2250);
     await partner.locator('#start').click();
     await expect(page.locator('#reset')).toBeVisible();
     await page.locator('#reset').click();
