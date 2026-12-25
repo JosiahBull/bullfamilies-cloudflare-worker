@@ -21,7 +21,7 @@ async function publicAddress(): Promise<string> {
 
   assert(response.ok, 'Public DNS request failed');
 
-  const result = await response.json();
+  const result: unknown = await response.json();
   assert(result && typeof result === 'object' && 'Answer' in result);
   assert(Array.isArray(result.Answer), 'Missing DNS answers');
 
