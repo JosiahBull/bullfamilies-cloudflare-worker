@@ -15,6 +15,9 @@ export interface Timeline {
   at: number | null;
   elapsed: number;
   revision: number;
+  bpm: number;
+  // Server time at which a pending pause or cadence change takes effect.
+  switchAt: number;
 }
 interface Room extends Timeline {
   week: number;
@@ -26,7 +29,11 @@ const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 // The QR fragment and device key never enter request URLs. Only the two
 // original device keys can reclaim their seats after a network interruption.
 const protocol = new RegExp(
-  '^tempo\\.(' + uuid + ')\\.(' + uuid + ')\\.([5-8])\\.(host|join|resume)$',
+  '^tempo\\.(' +
+    uuid +
+    ')\\.(' +
+    uuid +
+    ')\\.([5-8])\\.(host|join|resume)(?:\\.([6-9][0-9]|1[0-9]{2}|2[0-3][0-9]|240))?$',
 );
 
 export function connect(request: Request, ctx: RoomContext) {
@@ -56,14 +63,21 @@ export class RunRoom {
 
   private update(room: Room) {
     const sockets = this.sockets();
-    const { at, elapsed, revision } = room;
-    const data = JSON.stringify({ at, elapsed, revision, paired: sockets.length === 2 });
+    const { at, elapsed, revision, bpm = 180, switchAt = 0 } = room;
+    const data = JSON.stringify({
+      at,
+      elapsed,
+      revision,
+      bpm,
+      switchAt,
+      paired: sockets.length === 2,
+    });
     for (const socket of sockets) socket.send(data);
   }
 
   fetch(request: Request) {
     const value = request.headers.get('Sec-WebSocket-Protocol')!;
-    const [, , device, week, mode] = protocol.exec(value)!;
+    const [, , device, week, mode, cadence] = protocol.exec(value)!;
     const { 0: client, 1: socket } = new WebSocketPair();
     const response = new Response(null, {
       status: 101,
@@ -80,6 +94,8 @@ export class RunRoom {
         at: null,
         elapsed: 0,
         revision: 0,
+        bpm: Number(cadence ?? 180),
+        switchAt: 0,
       };
       storage.kv.put('room', room);
       this.ctx.waitUntil(storage.setAlarm(room.expires));
@@ -119,6 +135,17 @@ export class RunRoom {
     }
     const duration = weeks.find((w) => w.week === room.week)!.length * 1000;
     const position = room.elapsed + (room.at === null ? 0 : Math.max(0, now - room.at));
+    // A cadence edit must not invalidate a concurrent pause or start.
+    if (typeof data === 'string' && /^bpm:[0-9]{2,3}$/.test(data)) {
+      const bpm = Number(data.slice(4));
+      if (bpm >= 60 && bpm <= 240 && bpm !== room.bpm) {
+        room.bpm = bpm;
+        if (room.at !== null) room.switchAt = now + 400;
+        storage.kv.put('room', room);
+      }
+      this.update(room);
+      return;
+    }
     // Commands explicitly name both the action and the last observed revision.
     // Simultaneous taps therefore apply once, even across reconnects.
     if (
@@ -127,11 +154,16 @@ export class RunRoom {
       (room.at === null || position >= duration)
     ) {
       if (position >= duration) room.elapsed = 0;
+      room.switchAt = 0;
       room.at = now + (room.elapsed === 0 ? 3000 : 1000);
     } else if (data === 'pause:' + room.revision && room.at !== null) {
-      room.elapsed = Math.min(position, duration);
+      // Give both audio devices time to schedule the same last sample.
+      const delay = now < room.at ? 0 : Math.max(0, Math.min(350, duration - position));
+      room.switchAt = now + delay;
+      room.elapsed = Math.min(position + delay, duration);
       room.at = null;
     } else if (data === 'reset:' + room.revision && room.at === null) {
+      room.switchAt = 0;
       room.elapsed = 0;
     } else {
       this.update(room);

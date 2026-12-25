@@ -74,7 +74,7 @@ const cues = ['run', 'walk', 'done'].map((name) => {
     throw new Error('Expected mono PCM16 at 16 kHz');
   return wav.subarray(44).toString('base64');
 });
-for (const name of ['timer', 'pair']) {
+for (const name of ['timer', 'pair', 'playback', 'scan']) {
   timer['/' + name + '.js'] = [
     'text/javascript',
     readFileSync('dist/run/' + name + '.js', 'utf8'),
@@ -86,6 +86,16 @@ timer['/qr.js'] = [
     readFileSync('node_modules/uqr/LICENSE', 'utf8') +
     '*/\n' +
     readFileSync(new URL(import.meta.resolve('uqr')), 'utf8'),
+];
+// Wrap the shipped UMD decoder as a local ES module, loaded only on scan.
+timer['/decode.js'] = [
+  'text/javascript',
+  '/*' +
+    readFileSync('node_modules/jsqr/LICENSE', 'utf8') +
+    '*/\n' +
+    'const module = {exports: {}}, exports = module.exports;\n' +
+    readFileSync(new URL(import.meta.resolve('jsqr')), 'utf8') +
+    '\nexport default module.exports;\n',
 ];
 timer['/app.js'] = [
   'text/javascript',

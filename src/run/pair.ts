@@ -29,6 +29,7 @@ export class Pair {
   private retry?: number;
   private heartbeat?: number;
   private offset = 0;
+  private samples: { rtt: number; offset: number }[] = [];
   private sent: number | undefined;
   private received = 0;
   private retries = 0;
@@ -48,6 +49,7 @@ export class Pair {
   connect(
     room: string,
     week: number,
+    bpm: number,
     mode: 'host' | 'join',
     update: (changed: boolean) => void,
     end: (reason: string) => void,
@@ -58,9 +60,10 @@ export class Pair {
       const role = this.state ? 'resume' : mode;
       const socket = new WebSocket(
         url,
-        'tempo.' + room + '.' + this.device + '.' + week + '.' + role,
+        'tempo.' + room + '.' + this.device + '.' + week + '.' + role + '.' + bpm,
       );
       this.socket = socket;
+      this.samples = [];
       this.sent = undefined;
       this.received = performance.now();
       socket.onopen = () => this.ping();
@@ -77,12 +80,23 @@ export class Pair {
             this.ping();
             return;
           }
-          this.offset = message.pong - this.received + roundTrip / 2;
+          // Warm up with a burst, then keep the median of the three fastest
+          // recent round trips. A single delayed packet cannot move the beat.
+          this.samples.push({
+            rtt: roundTrip,
+            offset: message.pong - this.received + roundTrip / 2,
+          });
+          if (this.samples.length > 7) this.samples.shift();
+          if (this.samples.length < 5) this.ping();
+          if (this.samples.length < 3) return;
+          const fastest = [...this.samples].sort((a, b) => a.rtt - b.rtt).slice(0, 3);
+          this.offset = fastest.map((s) => s.offset).sort((a, b) => a - b)[1]!;
           const first = !this.synced;
           this.synced = true;
           if (this.state) update(first);
         } else {
-          const changed = message.revision !== this.state?.revision;
+          const changed =
+            message.revision !== this.state?.revision || message.bpm !== this.state?.bpm;
           this.state = message;
           if (this.synced) update(changed);
         }
@@ -98,7 +112,7 @@ export class Pair {
       };
     };
     open();
-    this.heartbeat = window.setInterval(() => this.ping(), 10000);
+    this.heartbeat = window.setInterval(() => this.ping(), 5000);
     document.addEventListener('visibilitychange', this.ping);
     window.addEventListener('online', this.ping);
   }
@@ -113,18 +127,29 @@ export class Pair {
     }
   };
 
-  position() {
-    if (!this.state) return 0;
-    const { at, elapsed } = this.state;
-    if (at === null) return elapsed / 1000;
-    const delta = performance.now() + this.offset - at;
-    // Only the initial count-in can have a negative position.
-    return (elapsed + (elapsed ? Math.max(0, delta) : delta)) / 1000;
+  get bpm() {
+    return this.state?.bpm;
   }
 
-  resumeDelay() {
-    if (!this.state?.at || !this.state.elapsed) return 0;
-    return Math.max(0, this.state.at - performance.now() - this.offset);
+  setBpm(bpm: number) {
+    if (this.connected) this.socket!.send('bpm:' + bpm);
+  }
+
+  // Express all deadlines in local performance-clock seconds.
+  get timing() {
+    if (!this.state) return;
+    const { at, elapsed, switchAt } = this.state;
+    const start = at === null ? null : (at - this.offset) / 1000;
+    return { start, elapsed: elapsed / 1000, change: (switchAt - this.offset) / 1000 };
+  }
+
+  position() {
+    const timing = this.timing;
+    if (!timing) return 0;
+    const { start, elapsed, change } = timing;
+    const now = performance.now() / 1000;
+    if (start === null) return Math.max(0, elapsed - Math.max(0, change - now));
+    return elapsed ? elapsed + Math.max(0, now - start) : now - start;
   }
 
   send(action: 'play' | 'pause' | 'reset') {

@@ -1,3 +1,5 @@
+import { Playback } from './playback.js';
+import { invitation, scan } from './scan.js';
 import { Pair, drawInvite } from './pair.js';
 import { clock, interval, weeks, track } from './timer.js';
 
@@ -23,9 +25,15 @@ const pause = 'M6 5h3v14H6zM15 5h3v14h-3z';
 let bpm = 180;
 let loadedBpm = 0;
 let started = false;
-let lead = 0;
+let playback: Playback | undefined;
+let displayTimer: number | undefined;
+let checkTimer: number | undefined;
+let soloBpm = 180;
+let stopScan: (() => void) | undefined;
+const scanner = document.querySelector<HTMLButtonElement>('#scan')!;
+const video = document.querySelector('video')!;
 let pair: Pair | undefined;
-let resumeTimer: number | undefined;
+
 let blocked = false;
 let together = false;
 const pairing = document.querySelector<HTMLDialogElement>('#pairing')!;
@@ -66,7 +74,7 @@ for (let i = 0; i < 60; i++) {
 
 function selectWeek(selected: typeof plan) {
   plan = selected;
-  lead = 0;
+
   if (audio.src) {
     const old = audio.src;
     audio.pause();
@@ -126,21 +134,32 @@ picker.addEventListener('focusout', (event) => {
 });
 
 function render() {
-  const time = Math.max(0, audio.currentTime - lead);
+  const position = pair?.position() ?? audio.currentTime;
+  const time = Math.max(0, position);
   const state = interval(time, plan);
   const finished = time >= plan.length;
-  const playing = pair ? pair.running : !audio.paused;
-  const counting = playing && audio.currentTime < lead;
+  const timing = pair?.timing;
+  const pendingPause = timing?.start === null && timing.change > performance.now() / 1000;
+  const playing = pair ? pair.running || pendingPause : !audio.paused;
+  const counting = playing && position < 0;
+  clearTimeout(displayTimer);
+  if (pair && playing && !finished) {
+    // Wake at the next room-clock second, independent of media timeupdate.
+    let delay = Math.floor(position) + 1 - position;
+    if (pendingPause) delay = Math.min(delay, timing.change - performance.now() / 1000);
+    if (timing?.start && timing.elapsed)
+      delay += Math.max(0, timing.start - performance.now() / 1000);
+    displayTimer = window.setTimeout(render, Math.ceil(delay * 1000));
+  }
   pairButton.disabled = !pair && started && !finished;
-  start.disabled = !!pair && (!pair.connected || ((!playing || finished) && !pair.paired));
+  start.disabled =
+    !!pair && (pendingPause || !pair.connected || ((!playing || finished) && !pair.paired));
   reset.disabled = !!pair && !pair.connected;
   const phase = document.querySelector('#phase')!;
   const label = counting ? 'Get ready' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
   const countdown = document.querySelector('#time')!;
-  countdown.textContent = counting
-    ? String(Math.ceil(lead - audio.currentTime))
-    : clock(state.remaining);
+  countdown.textContent = counting ? String(Math.ceil(-position)) : clock(state.remaining);
   countdown.classList.toggle('long', state.remaining >= 600);
   document.querySelector('#next')!.textContent = finished
     ? state.next
@@ -177,7 +196,7 @@ function render() {
 
 function loadTrack() {
   const old = audio.src;
-  audio.src = URL.createObjectURL(track(bpm, voices, plan, lead));
+  audio.src = URL.createObjectURL(track(bpm, voices, plan));
   if (old) URL.revokeObjectURL(old);
   loadedBpm = bpm;
 }
@@ -195,7 +214,6 @@ async function begin() {
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return;
     loadedBpm = 0;
-    blocked = !!pair;
     error.textContent = 'Audio could not start. Tap to try again.';
     error.hidden = false;
   }
@@ -204,14 +222,16 @@ async function begin() {
 
 start.onclick = () => {
   if (pair) {
-    if (blocked) {
-      sync(true);
-      return;
+    // Some browsers leave the context suspended until the start gesture.
+    // Unlock it and send play in the same tap, unless already in motion.
+    if (playback?.context.state !== 'running') {
+      enableSound();
+      if (pair.running) return;
     }
-    pair.send(pair.running && audio.currentTime - lead < plan.length ? 'pause' : 'play');
+    pair.send(pair.running && pair.position() < plan.length ? 'pause' : 'play');
     return;
   }
-  if (audio.currentTime - lead >= plan.length) audio.currentTime = lead;
+  if (audio.currentTime >= plan.length) audio.currentTime = 0;
   else if (!audio.paused) {
     audio.pause();
     return;
@@ -224,7 +244,7 @@ reset.onclick = () => {
     return;
   }
   audio.pause();
-  audio.currentTime = lead;
+  audio.currentTime = 0;
   started = false;
   render();
 };
@@ -232,17 +252,27 @@ for (const event of ['play', 'pause', 'ended', 'timeupdate', 'seeked'])
   audio.addEventListener(event, render);
 document.addEventListener('visibilitychange', render);
 
-function adjust(value: number) {
+function showBpm(value: number) {
   bpm = Number.isFinite(value) ? Math.min(240, Math.max(60, Math.round(value))) : bpm;
   input.value = String(bpm);
-  slower.disabled = bpm === 60;
-  faster.disabled = bpm === 240;
+  const offline = !!pair && !pair.connected;
+  input.disabled = offline;
+  slower.disabled = offline || bpm === 60;
+  faster.disabled = offline || bpm === 240;
+}
+
+function adjust(value: number) {
+  showBpm(value);
+  if (pair) {
+    pair.setBpm(bpm);
+    return;
+  }
   try {
     localStorage.setItem('bpm', input.value);
   } catch {
     /* Private storage may be disabled. */
   }
-  if (!audio.paused && started && audio.currentTime - lead < plan.length && bpm !== loadedBpm)
+  if (!audio.paused && started && audio.currentTime < plan.length && bpm !== loadedBpm)
     void begin();
 }
 try {
@@ -282,107 +312,77 @@ if ('serviceWorker' in navigator)
     error.hidden = false;
   });
 
-// Compensate once for each phone's media pipeline during the silent lead-in.
-let latency = 0;
-let calibration: number | undefined;
-function calibrate() {
-  if (!pair?.connected || !pair.running || audio.paused || audio.currentTime >= lead) return;
-  const target = lead + pair.position();
-  latency = Math.min(0.9, Math.max(0, target - audio.currentTime));
-  // A seek has its own startup delay. Account for it without seeking
-  // repeatedly, which can actually push a slower decoder further behind.
-  if (latency > 0.1 && target + latency < lead) audio.currentTime = target + latency;
+function enableSound() {
+  const player = playback!;
+  void player.context
+    .resume()
+    .then(() => {
+      if (player === playback) sync(true);
+    })
+    .catch(() => {
+      if (player === playback) {
+        blocked = true;
+        render();
+      }
+    });
 }
 
-// Audio output can restart after a Bluetooth handoff or a background
-// interruption. Recheck against the room clock after the decoder settles.
-let lastCheck = 0;
-audio.addEventListener('timeupdate', () => {
-  if (
-    pair?.connected &&
-    pair.running &&
-    !audio.paused &&
-    pair.position() > 1.5 &&
-    performance.now() - lastCheck > 2500
-  ) {
-    sync(false);
-    lastCheck = performance.now();
-  }
-});
-
 function sync(changed: boolean) {
-  if (!pair) return;
+  if (!pair || !playback) return;
+  if (changed || document.activeElement !== input) showBpm(pair.bpm ?? bpm);
   const status = pair.paired ? 'Paired' : pair.connected ? 'Waiting' : 'Linking';
   pairButton.querySelector('span')!.textContent = status;
   pairButton.setAttribute('aria-pressed', String(pair.paired));
   if (pair.paired && !together) {
     together = true;
+    scanner.hidden = true;
     pairing.close();
     invite.hidden = true;
     invite.removeAttribute('href');
   }
   if (together) {
     instructions.textContent = pair.paired
-      ? 'Either phone can start or pause this workout. Unpair to continue separately.'
+      ? 'Either phone can start, pause or change the shared BPM.'
       : 'Waiting for the other phone. Audio continues while you reconnect.';
     leave.textContent = 'Unpair';
     keep.hidden = false;
   } else if (pair.connected && invite.hasAttribute('href')) {
     invite.hidden = false;
-    instructions.textContent = 'Scan with the other phone’s camera, then tap Join workout.';
+    instructions.textContent = 'On the other phone, tap Pair, then Scan a QR code.';
   } else {
     instructions.textContent = pair.connected
       ? 'Waiting for the other phone…'
       : 'Reconnecting…';
   }
-  // Refine the media position on reconnect and correct significant drift.
   if (pair.connected) {
-    const position = pair.position();
-    const target = Math.max(0, lead + position);
-    const drift = target - audio.currentTime;
-    // A running seek can take longer than starting a paused track. Learn
-    // the difference from the residual offset instead of chasing the same
-    // delay every few seconds. Leave room for the opening voice cue.
-    const correcting =
-      pair.running &&
-      !audio.paused &&
-      position > 1.5 &&
-      position < plan.length &&
-      performance.now() - lastCheck >= 2500 &&
-      Math.abs(drift) > 0.25;
-    if (changed || correcting) {
-      if (correcting && !changed) latency = Math.max(0, Math.min(0.9, latency + drift));
-      lastCheck = performance.now();
-      clearTimeout(resumeTimer);
-      clearTimeout(calibration);
-      blocked = false;
-      if (!pair.running) {
-        audio.pause();
-        audio.currentTime = target;
-        started = position > 0;
-      } else {
-        // Start the decoder early on resume without cutting into a spoken cue.
-        const delay = pair.resumeDelay() - latency * 1000;
-        if (delay > 0) resumeTimer = window.setTimeout(() => sync(true), Math.ceil(delay));
-        else if (position >= plan.length + voices[2].length / 16000) {
-          audio.pause();
-          audio.currentTime = lead + plan.length;
-        } else {
-          if (position < 0 && audio.paused) calibration = window.setTimeout(calibrate, 1550);
-          audio.currentTime = target + (position > 0 && !audio.paused ? latency : 0);
-          if (audio.paused) void begin();
-        }
-      }
-    }
+    started = pair.running || pair.position() > 0;
+    const ready = playback.context.state === 'running';
+    blocked = pair.running && !ready;
+    if (ready) playback.sync(pair, voices, plan, changed);
   }
   render();
 }
 
 function unpair(reason?: string) {
-  clearTimeout(resumeTimer);
-  clearTimeout(calibration);
+  stopScan?.();
+  stopScan = undefined;
+  scanner.hidden = true;
+  join.hidden = true;
+  clearInterval(checkTimer);
+  const previous = pair;
+  playback?.close();
+  playback = undefined;
+  const position = Math.max(0, pair?.position() ?? 0);
   pair?.close();
   pair = undefined;
+  if (previous) showBpm(soloBpm);
+  if (together || started) {
+    started = position > 0;
+    if (started) {
+      loadTrack();
+      audio.currentTime = position;
+    }
+  }
   together = false;
   blocked = false;
   pairing.close();
@@ -401,29 +401,28 @@ function unpair(reason?: string) {
 
 function openPair(room: string, mode: 'host' | 'join') {
   const session = new Pair();
+  if (audio.src) selectWeek(plan);
+  soloBpm = bpm;
   pair = session;
   error.hidden = true;
   join.hidden = true;
   instructions.textContent = 'Connecting…';
-  latency = 0;
-  lead = 3;
   started = false;
   try {
-    // Request playback from this tap, but don't block the QR on the decoder.
-    // The first room snapshot also pauses this silent pre-roll. If playback
-    // needs another gesture, begin() offers Enable audio at the shared time.
-    loadTrack();
-    void audio
-      .play()
-      .then(() => {
-        if (session === pair && !session.running) audio.pause();
-      })
-      .catch(() => {
-        /* A fast snapshot can abort the pre-roll. */
-      });
-    session.connect(room, plan.week, mode, sync, unpair);
+    // Unlock the audio device from this user gesture on each phone.
+    const audioSession = (navigator as Navigator & { audioSession?: { type: string } })
+      .audioSession;
+    if (audioSession) audioSession.type = 'playback';
+    playback = new Playback();
+    playback.context.onstatechange = () => sync(true);
+    enableSound();
+    session.connect(room, plan.week, bpm, mode, sync, unpair);
+    checkTimer = window.setInterval(() => {
+      if (session.running && session.connected && playback?.context.state === 'running')
+        playback.sync(session, voices, plan, false);
+    }, 1000);
   } catch {
-    if (session === pair) unpair('Could not prepare audio. Try pairing again.');
+    unpair('Could not prepare audio. Try pairing again.');
   }
 }
 pairButton.onclick = () => {
@@ -431,6 +430,7 @@ pairButton.onclick = () => {
     const room = crypto.randomUUID();
     drawInvite(invite, room, plan.week);
     leave.textContent = 'Cancel';
+    scanner.hidden = false;
     openPair(room, 'host');
   }
   pairing.showModal();
@@ -444,22 +444,30 @@ pairing.onclick = (event) => {
   if (event.target === pairing && together) pairing.close();
 };
 
-const invitation = /^#pair=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([5-8])$/.exec(
-  location.hash,
-);
-if (invitation) {
-  history.replaceState(null, '', location.pathname);
-  const selected = weeks.find((w) => w.week === Number(invitation[2]))!;
+function offerJoin(match: RegExpExecArray) {
+  const selected = weeks.find((w) => w.week === Number(match[2]))!;
   instructions.textContent =
     'Join week ' +
     selected.week +
     ' for ' +
     selected.length / 60 +
-    ' minutes. Each phone keeps its own cadence.';
+    ' minutes. Both phones will share the timer and BPM.';
   join.hidden = false;
+  leave.textContent = 'Cancel';
   join.onclick = () => {
     selectWeek(selected);
-    openPair(invitation[1]!, 'join');
+    openPair(match[1]!, 'join');
   };
+  if (!pairing.open) pairing.showModal();
+}
+scanner.onclick = () => {
+  // Release this phone’s unused room before joining the other one.
+  unpair();
   pairing.showModal();
+  stopScan = scan(video, instructions, offerJoin);
+};
+const incoming = invitation(location.href);
+if (incoming) {
+  history.replaceState(null, '', location.pathname);
+  offerJoin(incoming);
 }

@@ -37,27 +37,36 @@ Reset or finish a workout before switching weeks.
 
 Use the buttons or type a cadence from 60 to 240 BPM. The default is 180.
 
-The browser assembles a single audio track from three short spoken cues
-and a synthesized click. Playback position drives the countdown, so background
+For solo runs the browser assembles a single audio track from three short
+spoken cues and a synthesized click. Playback drives the countdown, so background
 JavaScript timers never schedule the beats. A service worker caches the app
 for offline solo use.
 
 ### Run together
 
-Choose the week on one phone and tap **Pair**. Scan the QR code with the
-other phone’s camera and tap **Join workout** to enable sound. Once both
-phones say **Paired**, either runner can start a three-second countdown,
-pause, resume or reset. Each phone keeps its own cadence. Tap **Paired**
-to unpair before changing weeks.
+Choose the week and BPM on one phone and tap **Pair**. On the second phone,
+tap **Pair** → **Scan a QR code**, point at the first screen and tap **Join
+workout** to enable sound. Camera frames are decoded on the phone. You can
+also use your phone’s camera app to open the invitation.
+
+Once both phones say **Paired**, either runner can start the three-second
+countdown, pause, resume, reset or change the shared BPM. Tap **Paired** to
+unpair and restore your solo BPM.
+
+Each phone estimates the Cloudflare room clock from recent low-latency
+round trips. The display uses that clock directly. Web Audio schedules the
+same beats and cues on each device, using the output timestamp when
+available and correcting sustained drift. Network asymmetry and unreported
+headphone latency can still put the sounds slightly apart.
 
 Pairing requires a connection. Keep both apps open for remote controls.
-A phone that loses signal can keep playing its local track and catch up
-when it reconnects. A locked phone may miss commands until it wakes.
+A phone that loses signal can keep playing and catch up when it reconnects.
+Locking the screen may suspend audio or remote controls until the app wakes.
 After closing or reloading the app, pair again.
 
 A Cloudflare Durable Object coordinates each pair over `/pair`. It holds
-two random device keys, the week and timing state for up to an hour.
+two random device keys, the week, BPM and timing state for up to an hour.
 The QR code grants the second seat. Keep it private. Unpairing online
-ends the room early. Cadence and audio stay on each device.
+ends the room early. Audio stays on each device.
 
 Run `npm run check` to test the build, timing, audio and browser controls.

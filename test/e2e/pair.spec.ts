@@ -1,17 +1,60 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // The local Worker rewrites the upstream host, including the WebSocket
-// Origin. Each runner has a separate browser context and audio element.
+// Origin. Each runner has a separate browser context and audio device.
 const url = 'http://127.0.0.1:8796/';
-const time = (page: Page) => page.evaluate(() => document.querySelector('audio')!.currentTime);
+// Observe the audio clock of the actual buffer being rendered, independently
+// of the displayed countdown. Ignore future and already stopped segments.
+async function observeAudio(page: Page) {
+  await page.addInitScript(() => {
+    const nodes = new Map<
+      AudioBufferSourceNode,
+      { at: number; offset: number; end: number }
+    >();
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (at = 0, offset = 0) {
+      nodes.set(this, { at, offset, end: at + this.buffer!.duration - offset });
+      start.call(this, at, offset);
+    };
+    AudioBufferSourceNode.prototype.stop = function (at = 0) {
+      nodes.get(this)!.end = at;
+      stop.call(this, at);
+    };
+    Object.defineProperty(window, 'playingAt', {
+      get() {
+        for (const [source, { at, offset, end }] of nodes) {
+          // currentTime is the render head. The OS may have different amounts
+          // of audio queued on each virtual device. Compare output positions.
+          const context = source.context as AudioContext;
+          const stamp = context.getOutputTimestamp?.();
+          const wall = performance.now();
+          const now =
+            stamp?.contextTime &&
+            stamp.performanceTime &&
+            Math.abs(wall - stamp.performanceTime) < 500
+              ? stamp.contextTime + (wall - stamp.performanceTime) / 1000
+              : context.currentTime -
+                (context.outputLatency || 0) -
+                (context.baseLatency || 0);
+          if (now >= at && now < end) return now - at + offset;
+        }
+        return null;
+      },
+    });
+  });
+}
+const time = (page: Page) =>
+  page.evaluate(() => (window as Window & { playingAt?: number }).playingAt);
 test.use({ viewport: { width: 320, height: 620 } });
 
-test('two runners share a week, start, pause, resume and reset with independent BPM', async ({
+test('two runners share cadence and playback through start, pause, resume and reset', async ({
   page,
   browser,
 }) => {
   const partner = await browser.newPage({ viewport: { width: 375, height: 700 } });
   try {
+    for (const p of [page, partner]) p.on('pageerror', (e) => console.error(e.message));
+    await Promise.all([observeAudio(page), observeAudio(partner)]);
     await page.goto(url);
     await page.locator('summary').click();
     await page.locator('button[value="6"]').click();
@@ -29,36 +72,36 @@ test('two runners share a week, start, pause, resume and reset with independent 
       await expect(p.locator('#start')).toBeEnabled();
     }
     await expect(page.locator('#bpm')).toHaveValue('179');
-    await expect(partner.locator('#bpm')).toHaveValue('180');
+    await expect(partner.locator('#bpm')).toHaveValue('179');
+    await partner.locator('#faster').click();
+    await expect(page.locator('#bpm')).toHaveValue('180');
     await partner.locator('#start').click();
+    await expect(partner.locator('#start')).toHaveText('Pause');
     await expect(page.locator('#phase')).toHaveText('Get ready');
-    // Check the playing clocks before pausing snaps both to the shared position.
-    const playingTogether = async (after: number, minimumMs: number) => {
-      const since = performance.now();
+    const playingTogether = async (after: number) => {
       await expect
         .poll(
           async () => {
             const [a, b] = await Promise.all([time(page), time(partner)]);
-            // A headless audio sink may buffer faster than wall time. Check
-            // that the server countdown has also elapsed before pausing.
-            const elapsed = performance.now() - since;
-            if (elapsed < minimumMs || Math.min(a, b) <= after) return Infinity;
+            if (!a || !b || Math.min(a, b) < after) return Infinity;
             return Math.abs(a - b);
           },
-          { timeout: 8000 },
+          { timeout: 8500 },
         )
-        .toBeLessThan(0.4);
+        .toBeLessThan(0.06);
     };
-    await playingTogether(3.5, 3500);
+    await playingTogether(0.5);
+    await page.locator('#slower').click();
+    await expect(partner.locator('#bpm')).toHaveValue('179');
+    await playingTogether(1.5);
     await page.locator('#start').click();
     for (const p of [page, partner]) {
       await expect(p.locator('#start')).toHaveText('Resume');
-      await expect(p.locator('audio')).toHaveJSProperty('paused', true);
+      await expect.poll(() => time(p)).toBeNull();
     }
-    const position = await time(partner);
-    expect(await time(page)).toBeCloseTo(position, 1);
+    await expect(partner.locator('#time')).toHaveText(await page.locator('#time').innerText());
     await page.locator('#start').click();
-    await playingTogether(position + 1.25, 2250);
+    await playingTogether(2);
     await partner.locator('#start').click();
     await expect(page.locator('#reset')).toBeVisible();
     await page.locator('#reset').click();
@@ -67,6 +110,8 @@ test('two runners share a week, start, pause, resume and reset with independent 
     await partner.locator('#leave').click();
     await expect(page.locator('#pair')).toHaveText('Pair');
     await expect(partner.locator('#pair')).toHaveText('Pair');
+    await expect(partner.locator('#bpm')).toHaveValue('180');
+    await expect(page.locator('#bpm')).toHaveValue('179');
   } finally {
     await partner.close();
   }
@@ -121,4 +166,72 @@ test('reserved seats reject a third phone and reconnect to the latest pause', as
   expect(result.disconnected.paired).toBe(false);
   expect(result.paused.at).toBeNull();
   expect(result.resumed).toEqual({ ...result.paused, paired: true });
+});
+
+test('scan the other screen in-app and release the camera before joining', async ({
+  page,
+  browser,
+}) => {
+  const partner = await browser.newPage();
+  try {
+    await page.goto(url);
+    await page.locator('#pair').click();
+    await expect(page.locator('canvas')).toBeVisible();
+    const code = await page
+      .locator('canvas')
+      .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    await partner.goto(url);
+    await partner.evaluate((image) => {
+      Object.getPrototypeOf(navigator.mediaDevices).getUserMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 600;
+        const ctx = canvas.getContext('2d')!;
+        const bytes = Uint8Array.from(atob(image.split(',')[1]!), (c) => c.charCodeAt(0));
+        const qr = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const stream = canvas.captureStream(10);
+        const draw = setInterval(() => {
+          ctx.drawImage(qr, 0, 0, 600, 600);
+          if (!stream.active) {
+            clearInterval(draw);
+            document.title = 'Released';
+          }
+        }, 50);
+        return stream;
+      };
+    }, code);
+    await partner.locator('#pair').click();
+    await partner.getByRole('button', { name: 'Scan a QR code' }).click();
+    await partner.locator('#join:visible, #preview:visible').waitFor({ timeout: 5000 });
+    if (await partner.locator('#preview').isVisible()) await partner.click('#preview');
+    await expect(partner.locator('#join')).toBeVisible();
+    await expect(partner).toHaveTitle('Released');
+    await partner.locator('#join').click();
+    await expect(page.locator('#pair')).toHaveText('Paired');
+    await expect(partner.locator('#pair')).toHaveText('Paired');
+  } finally {
+    await partner.close();
+  }
+});
+
+test('camera denial leaves solo controls usable and ignores foreign invites', async ({
+  page,
+}) => {
+  await page.goto(url);
+  const accepted = await page.evaluate(async () => {
+    const { invitation } = await import('/scan.js' as string);
+    const hash = '#pair=' + crypto.randomUUID() + '.7';
+    Object.getPrototypeOf(navigator.mediaDevices).getUserMedia = async () => {
+      throw new DOMException('Denied', 'NotAllowedError');
+    };
+    return ['https://example.com/', location.origin + '/other/', location.origin + '/'].map(
+      (prefix) => !!invitation(prefix + hash),
+    );
+  });
+  expect(accepted).toEqual([false, false, true]);
+  await page.locator('#pair').click();
+  await page.locator('#scan').click();
+  await expect(page.locator('#instructions')).toContainText('Camera unavailable');
+  await page.locator('#leave').click();
+  await expect(page.locator('#start')).toBeEnabled();
+  await expect(page.locator('#bpm')).toBeEnabled();
 });
