@@ -24,6 +24,12 @@ test.use({ serviceWorkers: 'allow', viewport: { width: 320, height: 640 } });
 test('start, change cadence, walk, pause, resume and finish', async ({ page }) => {
   await page.goto(url);
   const audio = page.locator('audio');
+  await audio.evaluate((element: HTMLAudioElement) => {
+    element.addEventListener('error', () => console.error(element.error?.message));
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.error(msg.text());
+  });
   const bpm = page.locator('#bpm');
   const phase = page.locator('#phase');
   const start = page.locator('#start');
@@ -33,6 +39,9 @@ test('start, change cadence, walk, pause, resume and finish', async ({ page }) =
   );
   await start.click();
   await expect(start).toHaveText('Pause');
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration))
+    .toBeCloseTo(1201.37, 1);
   await expect
     .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime))
     .toBeGreaterThan(0);
@@ -69,16 +78,12 @@ test('start, change cadence, walk, pause, resume and finish', async ({ page }) =
   await expect(bpm).toHaveValue('181');
 });
 
-test('installed assets include the offline audio and controls', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  test.skip(browserName !== 'chromium', 'Exercise offline mode with Chromium');
+test('installed assets include the offline audio and controls', async ({ page, context }) => {
   await page.goto(url);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
   await page.reload();
   await page.locator('#start').click();

@@ -27,6 +27,10 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Provide audio output for headless WebKit
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
       - run: npm run check
 
   # Keep PR checks on a separate runner with no production environment.
