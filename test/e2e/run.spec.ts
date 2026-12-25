@@ -91,3 +91,70 @@ test('installed assets include the offline audio and controls', async ({ page, c
     .poll(() => page.locator('audio').evaluate((a: HTMLAudioElement) => a.currentTime))
     .toBeGreaterThan(0);
 });
+
+test('the week picker updates the workout and remembers it offline', async ({
+  page,
+  context,
+}) => {
+  await page.goto(url);
+  const picker = page.locator('summary');
+  const start = page.locator('#start');
+  const audio = page.locator('audio');
+  const reset = page.locator('#reset');
+  await expect(picker).toHaveText('Week 5');
+  await picker.click();
+  await expect(page.locator('#weeks button')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#weeks')).toBeHidden();
+  await picker.click();
+  await page.locator('button[value="6"]').click();
+  await expect(page.locator('#time')).toHaveText('5:00');
+  await expect(page.locator('#total')).toHaveText('22:00 left');
+  await expect(page.locator('#arcs circle')).toHaveCount(4);
+  await start.click();
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration))
+    .toBeCloseTo(1321.37, 1);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = 301;
+  });
+  await expect(page.locator('#phase')).toHaveText('Walk');
+  await expect(page.locator('#next')).toHaveText('Next · Run 5:00');
+  await start.click();
+  await expect(reset).toBeVisible();
+  expect(Math.round((await reset.boundingBox())!.width)).toBeGreaterThanOrEqual(76);
+  await picker.click();
+  await expect(page.locator('button[value="7"]')).toBeDisabled();
+  await reset.click();
+  await picker.click();
+  await page.locator('button[value="7"]').click();
+  await expect(page.locator('#time')).toHaveText('10:00');
+  await expect(page.locator('#total')).toHaveText('21:00 left');
+  await expect(page.locator('#arcs circle')).toHaveCount(2);
+  await start.click();
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration))
+    .toBeCloseTo(1261.37, 1);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = 1260;
+  });
+  await expect(page.locator('#phase')).toHaveText('Complete');
+  await picker.click();
+  await page.locator('button[value="8"]').click();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(picker).toHaveText('Week 8');
+  await expect(page.locator('#time')).toHaveText('20:00');
+  await expect(page.locator('#arcs circle')).toHaveCount(1);
+  await expect(page.locator('#effort')).toHaveText('≤5/10 effort');
+  await start.click();
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration))
+    .toBeCloseTo(1201.37, 1);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = 1180;
+  });
+  await expect(page.locator('#total')).toHaveText(/0:\d\d left/);
+  await expect(page.locator('#phase')).toHaveText('Run');
+});

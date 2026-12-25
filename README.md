@@ -24,9 +24,18 @@ Both DNS servers point the `direct` name to Oak’s private proxy. You need Tail
 The exact hostname serves a fixed set of files. It needs a proxied DNS record
 of its own so clients using split DNS can reach it too.
 
-Tap **Start workout** for eight rounds of two minutes running and 30 seconds
-walking. Use the buttons or type a cadence from 60 to 240 BPM. The default
-is 180. Tempo remembers it on the device. Pause to reveal the reset button.
+Tap the week at the top to choose a workout. Tempo starts on week 5 and
+remembers your week and cadence on this device. Pause to reveal Reset.
+Reset or finish a workout before switching weeks.
+
+| Week | Run | Walk | Rounds | Total |
+| --- | --- | --- | --- | --- |
+| 5 | 2 min | 30 sec | 8 | 20 min |
+| 6 | 5 min | 30 sec | 4 | 22 min |
+| 7 | 10 min | 30 sec | 2 | 21 min |
+| 8 | 20 min | None | 1 | 20 min |
+
+Use the buttons or type a cadence from 60 to 240 BPM. The default is 180.
 
 The browser assembles a single audio track from three short spoken cues
 and a synthesized click. Playback position drives the countdown, so background

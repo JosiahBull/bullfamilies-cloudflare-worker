@@ -22,8 +22,21 @@
             /></svg
           >Tempo
         </h1>
-        <button id="install">
-          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>Install
+        <details>
+          <summary>
+            <span>Week 5</span
+            ><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" /></svg>
+          </summary>
+          <div class="program">
+            <div id="weeks" role="group" aria-label="Walk and run program"></div>
+            <p>Run 2–3 times a week at 5/10 effort. Take at least one day off between runs.</p>
+            <p>In week 8, slow down as needed to stay at 5/10 or less.</p>
+            <p id="locked" hidden>Reset or finish this workout to switch weeks.</p>
+          </div>
+        </details>
+        <button id="install" aria-label="Install">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+          ><span>Install</span>
         </button>
       </header>
       <section class="face" aria-label="Interval timer">
@@ -68,7 +81,7 @@
       </section>
       <div class="stats">
         <span id="round">Round 1 of 8</span>
-        <span>5/10 effort</span>
+        <span id="effort">5/10 effort</span>
         <span id="total">20:00 left</span>
       </div>
       <div class="tempo">
